@@ -1,0 +1,48 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway-service
+  cloud:
+    gateway:
+      routes:
+        # 静态路由：/api/{服务}/xxx 经 StripPrefix=2 转发为下游 /xxx
+        # 说明：StripPrefix=2 去掉前两段（/api/user），即 /api/user/login -> /login
+        # ===== 升级 Nacos 预留 =====
+        # 引入 spring-cloud-starter-alibaba-nacos-discovery 后，
+        # 将 uri 改为 lb://user-service 等，并在 nacos 配置中心管理路由即可，无需改代码。
+        - id: user-service
+          uri: http://localhost:8101
+          predicates:
+            - Path=/api/user/**
+          filters:
+            - StripPrefix=2
+        - id: product-service
+          uri: http://localhost:8102
+          predicates:
+            - Path=/api/product/**
+          filters:
+            - StripPrefix=2
+        - id: purchase-service
+          uri: http://localhost:8103
+          predicates:
+            - Path=/api/purchase/**
+          filters:
+            - StripPrefix=2
+        - id: inventory-service
+          uri: http://localhost:8104
+          predicates:
+            - Path=/api/inventory/**
+          filters:
+            - StripPrefix=2
+        - id: report-service
+          uri: http://localhost:8105
+          predicates:
+            - Path=/api/report/**
+          filters:
+            - StripPrefix=2
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO

@@ -1,0 +1,36 @@
+server:
+  port: 8104
+
+spring:
+  application:
+    name: inventory-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/minichain?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: '@Yn8098276'
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+# ===== Nacos 预留 =====
+# cloud:
+#   nacos:
+#     discovery:
+#       server-addr: localhost:8848
+
+minichain:
+  alert:
+    # 临期预警阈值（天）
+    expiring-days: 30
+    # 呆滞预警阈值（天无出入库流水）
+    stagnant-days: 90
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: assign_id

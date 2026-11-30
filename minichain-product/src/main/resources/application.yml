@@ -1,0 +1,25 @@
+server:
+  port: 8102
+
+spring:
+  application:
+    name: product-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/minichain?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: root
+    password: '@Yn8098276'
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# ===== Nacos 预留 =====
+# cloud:
+#   nacos:
+#     discovery:
+#       server-addr: localhost:8848
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: assign_id
