@@ -24,14 +24,10 @@
       <el-table-column prop="skuCode" label="SKU 编码" width="130" />
       <el-table-column prop="skuName" label="SKU 名称" min-width="150" />
       <el-table-column prop="batchNo" label="批次号" width="130" />
-      <el-table-column label="生产日期" width="110" align="center">
-        <template #default="{ row }">{{ row.productionDate || '-' }}</template>
-      </el-table-column>
       <el-table-column label="到期日期" width="110" align="center">
         <template #default="{ row }">{{ row.expireDate || '-' }}</template>
       </el-table-column>
       <el-table-column prop="locationCode" label="库位" width="110" align="center" />
-      <el-table-column prop="warehouseName" label="仓库" width="120" />
       <el-table-column prop="quantity" label="在库数量" width="100" align="right" />
       <el-table-column prop="lockedQuantity" label="锁定数量" width="100" align="right" />
       <el-table-column label="状态" width="90" align="center">
@@ -67,10 +63,9 @@
       </el-form>
       <el-table v-loading="recommendLoading" :data="recommendList" border size="small">
         <el-table-column prop="locationCode" label="推荐库位" width="120" />
-        <el-table-column prop="warehouseName" label="仓库" width="130" />
-        <el-table-column prop="zoneType" label="区域类型" width="110" align="center" />
-        <el-table-column prop="availableCapacity" label="可用容量" width="100" align="right" />
-        <el-table-column prop="score" label="推荐评分" width="90" align="right" />
+        <el-table-column prop="zone" label="存储区" width="130" align="center" />
+        <el-table-column prop="capacity" label="容量" width="90" align="right" />
+        <el-table-column prop="heatScore" label="推荐评分" width="90" align="right" />
       </el-table>
     </el-dialog>
   </el-card>
@@ -95,9 +90,9 @@ const recommendQuery = reactive({ skuId: null, quantity: 1 })
 async function loadData() {
   loading.value = true
   try {
-    // GET /api/inventory/stock/page -> 微服务 /stock/page
-    const res = await request.get('/inventory/stock/page', { params: query })
-    list.value = res.data?.list || []
+    // GET /api/inventory/inventory/page -> 微服务 /inventory/page
+    const res = await request.get('/inventory/inventory/page', { params: query })
+    list.value = res.data?.records || []
     total.value = res.data?.total || 0
   } finally {
     loading.value = false
@@ -108,12 +103,14 @@ function openRecommend() {
   recommendVisible.value = true
 }
 
-// GET /api/inventory/locations/recommend -> 微服务 /locations/recommend
+// GET /api/inventory/location/recommend -> 微服务 /location/recommend
 async function loadRecommend() {
   if (!recommendQuery.skuId) return ElMessage.warning('请选择 SKU')
   recommendLoading.value = true
   try {
-    const res = await request.get('/inventory/locations/recommend', { params: recommendQuery })
+    const res = await request.get('/inventory/location/recommend', {
+      params: { skuId: recommendQuery.skuId, qty: recommendQuery.quantity }
+    })
     recommendList.value = res.data || []
   } finally {
     recommendLoading.value = false

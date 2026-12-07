@@ -95,9 +95,9 @@ async function onScan() {
 
 // 显示推荐库位
 async function loadRecommend() {
-  // GET /api/inventory/locations/recommend -> 微服务 /locations/recommend
-  const res = await request.get('/inventory/locations/recommend', {
-    params: { skuId: scanResult.value.skuId, quantity: quantity.value || 1 }
+  // GET /api/inventory/location/recommend -> 微服务 /location/recommend
+  const res = await request.get('/inventory/location/recommend', {
+    params: { skuId: scanResult.value.skuId, qty: quantity.value || 1 }
   })
   recommendList.value = res.data || []
   selectedLocation.value = recommendList.value[0]?.locationCode || ''

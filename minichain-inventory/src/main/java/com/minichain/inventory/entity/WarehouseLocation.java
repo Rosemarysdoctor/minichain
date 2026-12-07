@@ -20,6 +20,9 @@ public class WarehouseLocation implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所属仓库 ID */
+    private Long warehouseId;
+
     /** 库位编码，唯一 */
     private String locationCode;
 

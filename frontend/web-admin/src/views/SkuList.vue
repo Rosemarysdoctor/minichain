@@ -21,11 +21,12 @@
 
     <!-- 表格 -->
     <el-table v-loading="loading" :data="list" border stripe>
-      <el-table-column prop="code" label="SKU 编码" width="140" />
+      <el-table-column prop="skuCode" label="SKU 编码" width="140" />
       <el-table-column prop="name" label="SKU 名称" min-width="160" />
       <el-table-column prop="barcode" label="条码" width="150" />
-      <el-table-column prop="categoryName" label="类目" width="120" />
-      <el-table-column prop="price" label="单价(元)" width="100" align="right" />
+      <el-table-column label="类目" width="120">
+        <template #default="{ row }">{{ categoryName(row.categoryId) }}</template>
+      </el-table-column>
       <el-table-column label="批次效期管理" width="130" align="center">
         <template #default="{ row }">
           {{ row.batchRequired ? '启用' : '不启用' }}
@@ -34,7 +35,7 @@
       <el-table-column prop="shelfLifeDays" label="保质期(天)" width="110" align="center" />
       <el-table-column label="上架状态" width="100" align="center">
         <template #default="{ row }">
-          <el-switch v-model="row.onSale" @change="(v) => toggleSale(row, v)" />
+          <el-switch :model-value="row.status === 1" @change="(v) => toggleSale(row, v)" />
         </template>
       </el-table-column>
       <el-table-column label="操作" width="100" fixed="right">
@@ -67,9 +68,6 @@
             <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="单价(元)" prop="price">
-          <el-input-number v-model="form.price" :min="0" :precision="2" style="width: 100%" />
-        </el-form-item>
         <el-form-item label="批次效期管理">
           <el-switch v-model="form.batchRequired" />
           <span class="tip">启用后出入库需按批次管理</span>
@@ -101,7 +99,7 @@ const query = reactive({ name: '', barcode: '', categoryId: null, page: 1, size:
 
 const dialogVisible = ref(false)
 const formRef = ref()
-const emptyForm = { id: null, name: '', barcode: '', categoryId: null, price: 0, batchRequired: false, shelfLifeDays: 0, onSale: true }
+const emptyForm = { id: null, name: '', barcode: '', categoryId: null, batchRequired: false, shelfLifeDays: 0, status: 1 }
 const form = reactive({ ...emptyForm })
 const rules = {
   name: [{ required: true, message: '请输入 SKU 名称', trigger: 'blur' }],
@@ -112,9 +110,9 @@ const rules = {
 async function loadData() {
   loading.value = true
   try {
-    // GET /api/product/sku/page -> 微服务 /sku/page
+    // GET /api/product/sku/page -> 微服务 /sku/page，返回 { total, records }
     const res = await request.get('/product/sku/page', { params: query })
-    list.value = res.data?.list || []
+    list.value = res.data?.records || []
     total.value = res.data?.total || 0
   } finally {
     loading.value = false
@@ -124,6 +122,11 @@ async function loadData() {
 async function loadCategories() {
   const res = await request.get('/product/category/list')
   categories.value = res.data || []
+}
+
+function categoryName(categoryId) {
+  const c = categories.value.find((i) => i.id === categoryId)
+  return c ? c.name : '-'
 }
 
 function openDialog(row) {
@@ -136,7 +139,8 @@ async function handleSave() {
   saving.value = true
   try {
     if (form.id) {
-      await request.put(`/product/sku/${form.id}`, form)
+      // 后端编辑接口是 POST /sku/{id}
+      await request.post(`/product/sku/${form.id}`, form)
     } else {
       await request.post('/product/sku', form)
     }
@@ -149,8 +153,10 @@ async function handleSave() {
 }
 
 async function toggleSale(row, onSale) {
-  // 上下架开关：PUT /api/product/sku/{id}/on-sale
-  await request.put(`/product/sku/${row.id}/on-sale`, null, { params: { onSale } })
+  // 上下架：POST /api/product/sku/{id}/status/{status}，status 1-上架 0-下架
+  const status = onSale ? 1 : 0
+  await request.post(`/product/sku/${row.id}/status/${status}`)
+  row.status = status
   ElMessage.success(onSale ? '已上架' : '已下架')
 }
 

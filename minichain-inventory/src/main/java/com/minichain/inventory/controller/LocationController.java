@@ -2,7 +2,6 @@ package com.minichain.inventory.controller;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.minichain.common.BizException;
 import com.minichain.common.PageResult;
 import com.minichain.common.Result;
 import com.minichain.inventory.entity.AlertRecord;
@@ -19,6 +18,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+
 /**
  * 库位管理 + 智能推荐 + 预警查询
  */
@@ -33,16 +34,14 @@ public class LocationController {
 
     /**
      * 库位推荐接口（策略模式：LocationAllocator 实现）
+     * 返回候选库位列表（按热度降序）
      */
     @GetMapping("/recommend")
-    public Result<WarehouseLocation> recommend(@RequestParam Long categoryId,
-                                               @RequestParam Long skuId,
-                                               @RequestParam Integer qty) {
-        WarehouseLocation location = locationAllocator.recommend(categoryId, skuId, qty);
-        if (location == null) {
-            throw new BizException("无可用库位");
-        }
-        return Result.ok(location);
+    public Result<List<WarehouseLocation>> recommend(@RequestParam(required = false) Long categoryId,
+                                                     @RequestParam Long skuId,
+                                                     @RequestParam(defaultValue = "1") Integer qty) {
+        List<WarehouseLocation> locations = locationAllocator.recommendList(categoryId, skuId, qty == null ? 1 : qty);
+        return Result.ok(locations);
     }
 
     @GetMapping("/page")

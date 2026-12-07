@@ -32,15 +32,37 @@ public class JwtUtil {
      * 生成 token
      */
     public String generateToken(Long userId, String username) {
+        return generateToken(userId, username, null, null, null);
+    }
+
+    /**
+     * 生成 token（携带 orgId，用于多租户数据隔离）
+     */
+    public String generateToken(Long userId, String username, Long orgId) {
+        return generateToken(userId, username, orgId, null, null);
+    }
+
+    /**
+     * 生成 token（携带 orgId / supplierId / userType）
+     */
+    public String generateToken(Long userId, String username, Long orgId, Long supplierId, String userType) {
         Date now = new Date();
         Date expire = new Date(now.getTime() + jwtConfig.getExpireHours() * 3600_000L);
-        return Jwts.builder()
+        io.jsonwebtoken.JwtBuilder builder = Jwts.builder()
                 .subject(username)
                 .claim("userId", userId)
                 .issuedAt(now)
-                .expiration(expire)
-                .signWith(key())
-                .compact();
+                .expiration(expire);
+        if (orgId != null) {
+            builder.claim("orgId", orgId);
+        }
+        if (supplierId != null) {
+            builder.claim("supplierId", supplierId);
+        }
+        if (userType != null) {
+            builder.claim("userType", userType);
+        }
+        return builder.signWith(key()).compact();
     }
 
     /**
@@ -68,6 +90,19 @@ public class JwtUtil {
             return null;
         }
         Object v = claims.get("userId");
+        return v == null ? null : Long.valueOf(v.toString());
+    }
+
+    /** 从 token 中取 orgId，解析失败返回 null（平台超管无 orgId） */
+    public Long getOrgId(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        Claims claims = parseToken(token);
+        if (claims == null) {
+            return null;
+        }
+        Object v = claims.get("orgId");
         return v == null ? null : Long.valueOf(v.toString());
     }
 }

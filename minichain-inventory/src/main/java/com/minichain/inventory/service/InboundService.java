@@ -10,6 +10,7 @@ import com.minichain.inventory.entity.WarehouseLocation;
 import com.minichain.inventory.mapper.InboundReceiptMapper;
 import com.minichain.inventory.mapper.InventoryLogMapper;
 import com.minichain.inventory.mapper.InventoryMapper;
+import com.minichain.inventory.mapper.WarehouseLocationMapper;
 import com.minichain.inventory.util.DistributedLockUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,7 @@ public class InboundService {
     private final InventoryMapper inventoryMapper;
     private final InventoryLogMapper logMapper;
     private final InboundReceiptMapper receiptMapper;
+    private final WarehouseLocationMapper locationMapper;
     private final LocationAllocator locationAllocator;
     private final DistributedLockUtil lockUtil;
 
@@ -119,5 +121,58 @@ public class InboundService {
         logEntry.setBizNo(bizNo);
         logEntry.setRemark(remark);
         logMapper.insert(logEntry);
+    }
+
+    /**
+     * 直接入库（无需收货单）：PDA 扫码商品 + 指定/推荐库位后上架
+     * <p>
+     * 供 PDA 端独立入库作业使用，绕过采购收货单流程。
+     */
+    @Transactional
+    public void directInbound(Long skuId, String batchNo, String locationCode, int qty) {
+        if (qty <= 0) {
+            throw new BizException("入库数量必须大于 0");
+        }
+        String lockKey = "inbound:sku:" + skuId;
+        String token = lockUtil.lock(lockKey, Duration.ofSeconds(10), Duration.ofSeconds(5));
+        if (token == null) {
+            throw new BizException("获取库存锁失败，请稍后重试");
+        }
+        try {
+            // 按库位编码定位，未指定则智能推荐
+            WarehouseLocation location = null;
+            if (locationCode != null && !locationCode.isBlank()) {
+                location = locationMapper.selectOne(Wrappers.<WarehouseLocation>lambdaQuery()
+                        .eq(WarehouseLocation::getLocationCode, locationCode));
+            }
+            if (location == null) {
+                location = locationAllocator.recommend(null, skuId, qty);
+            }
+            if (location == null) {
+                throw new BizException("无可用库位，请联系仓库管理员");
+            }
+
+            Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
+                    .eq(Inventory::getSkuId, skuId)
+                    .eq(Inventory::getBatchNo, batchNo)
+                    .eq(Inventory::getLocationId, location.getId()));
+            if (inv == null) {
+                inv = new Inventory();
+                inv.setSkuId(skuId);
+                inv.setBatchNo(batchNo);
+                inv.setLocationId(location.getId());
+                inv.setQty(qty);
+                inv.setLockedQty(0);
+                inv.setMinQty(0);
+                inventoryMapper.insert(inv);
+            } else {
+                inv.setQty(inv.getQty() + qty);
+                inventoryMapper.updateById(inv);
+            }
+            writeLog(skuId, batchNo, location.getId(), "IN", qty,
+                    "DIRECT-" + System.currentTimeMillis(), "PDA 直接入库上架");
+        } finally {
+            lockUtil.unlock(lockKey, token);
+        }
     }
 }

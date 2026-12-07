@@ -29,6 +29,16 @@ public class CategoryController {
     private final CategoryMapper categoryMapper;
 
     /**
+     * 类目扁平列表（供下拉框使用，返回所有类目含层级）
+     */
+    @GetMapping("/list")
+    public Result<List<Category>> list() {
+        List<Category> all = categoryMapper.selectList(
+                Wrappers.<Category>lambdaQuery().orderByAsc(Category::getLevel).orderByAsc(Category::getSort));
+        return Result.ok(all);
+    }
+
+    /**
      * 类目树（递归组装）
      */
     @GetMapping("/tree")

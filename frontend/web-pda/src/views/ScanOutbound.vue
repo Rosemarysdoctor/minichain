@@ -104,11 +104,16 @@ async function handleConfirm() {
   if (notDone.length) return showToast(`${notDone.length} 个商品未拣完`)
   submitting.value = true
   try {
-    // POST /api/inventory/outbound/confirm -> 微服务 /outbound/confirm
-    await request.post('/inventory/outbound/confirm', {
-      orderNo: orderNo.value,
-      items: items.map((i) => ({ skuId: i.skuId, batchNo: i.batchNo, locationCode: i.locationCode, quantity: i.picked }))
-    })
+    const orderId = order.value.id
+    // 逐步拣货（后端 FEFO 分配 + 锁定库存）
+    for (const i of items) {
+      await request.post(`/inventory/outbound/${orderId}/pick`, {
+        skuId: i.skuId,
+        qty: i.picked || i.quantity
+      })
+    }
+    // 复核发货（扣减库存）
+    await request.post(`/inventory/outbound/${orderId}/ship`)
     showSuccessToast('出库成功')
     order.value = {}
     orderNo.value = ''

@@ -24,9 +24,9 @@ public class SkuService {
     private final SkuBarcodeMapper skuBarcodeMapper;
 
     /**
-     * 分页查询：支持按名称/条码（含副条码）/类目过滤
+     * 分页查询：支持按名称/条码（含副条码）/类目过滤，按 org 隔离
      */
-    public Page<Sku> page(long page, long size, String name, String barcode, Long categoryId) {
+    public Page<Sku> page(long page, long size, String name, String barcode, Long categoryId, Long orgId) {
         final List<Long> skuIds;
         if (StringUtils.hasText(barcode)) {
             // 一品多码：主条码 + 副条码一起匹配
@@ -39,6 +39,7 @@ public class SkuService {
 
         return skuMapper.selectPage(new Page<>(page, size),
                 Wrappers.<Sku>lambdaQuery()
+                        .eq(orgId != null, Sku::getOrgId, orgId)
                         .like(StringUtils.hasText(name), Sku::getName, name)
                         .or(StringUtils.hasText(barcode))
                         .and(StringUtils.hasText(barcode), w -> {

@@ -25,13 +25,13 @@
 
 | 模块 | 端口 | 职责 |
 | --- | --- | --- |
-| minichain-common | — | 统一返回、异常、5 类单据状态机 |
+| minichain-common | — | 统一返回、异常、5 类单据状态机、TenantContext（多租户） |
 | minichain-gateway | 8080 | 静态路由 + 鉴权过滤器 |
-| minichain-user | 8101 | JWT 登录、RBAC |
-| minichain-product | 8102 | 类目树、SKU |
-| minichain-purchase | 8103 | 采购状态机、本地消息表 + MQ 防丢单 |
-| minichain-inventory | 8104 | WMS 核心：入库/库位/FEFO 出库/盘点/报损/预警 |
-| minichain-report | 8105 | 周转率、趋势、大屏汇总 |
+| minichain-user | 8101 | JWT 登录、RBAC、老板/供应商自助注册 |
+| minichain-product | 8102 | 类目树、SKU（按组织隔离） |
+| minichain-purchase | 8103 | 采购状态机、供应商绑定关系、对账、本地消息表 + MQ 防丢单 |
+| minichain-inventory | 8104 | WMS 核心：入库/库存流水/仓库库位/FEFO 出库/盘点/报损/预警 |
+| minichain-report | 8105 | 周转率、趋势、大屏汇总、供货统计 |
 
 前端：web-admin(5173) / web-supplier(5174) / web-pda(5175)。
 
@@ -72,6 +72,8 @@ cd frontend/web-admin && npm install && npm run dev
 - **分布式锁防超卖**：`minichain-inventory` 的 `DistributedLockUtil`（SETNX + Lua）
 - **FEFO 出库**：`FefoPlanner`（纯逻辑，可单测）+ `OutboundService`
 - **智能库位**：`LocationAllocator` 接口 + `RuleBasedLocationAllocator`（策略模式）
+- **多租户隔离**：`minichain-common/.../TenantContext.java`（纯 JDK 解析 JWT payload 拿 orgId/supplierId，不依赖 jackson/jjwt）。所有按租户/供应商隔离的查询，都要在 Controller 里 `TenantContext.getOrgId(authorization)` 取值后传给 mapper，SQL 拼 `org_id = ?` 或 `supplier_id = ?`
+- **供应商多对多**：`supplier` 表 + `org_supplier` 中间表；`SupplierRelationController` 负责老板绑定/解绑
 
 ## 已知坑（务必先读，避免重复踩）
 
@@ -80,6 +82,17 @@ cd frontend/web-admin && npm install && npm run dev
 3. **密码是 BCrypt 哈希**：schema.sql 里 admin 密码是 BCrypt 哈希，明文 `admin123`。新增用户必须走 `PasswordUtil.encode`，不要写明文。
 4. **MySQL 执行 schema 要用 utf8mb4**：`mysql -uroot --default-character-set=utf8mb4 < sql/schema.sql`，否则中文注释乱码。
 5. **数据库 root 密码是本机配置**：各服务 `application.yml` 里已改为实际密码，不要照抄 README 默认的 `root`。
+6. **MyBatis 注解 SQL 里的日期参数不能传空字符串**：`DATE(create_time) >= ''` 会报 `Incorrect DATE value: ''`。动态日期过滤必须用 `<script>` + `<if test='xxx != null and xxx != ""'>` + `@Param`，不要直接拼空串。
+7. **启动 java 服务必须用「前台命令 + run_in_background」**：Windows 下用 `java -jar xxx.jar &` 会把进程随 shell 终止带走；正确做法是直接 `java -jar xxx.jar` 交给后台任务管理器运行。
+8. **前端 vite 代理是直连微服务**（不走 8080 网关），rewrite 规则去掉 `/api/{service}` 前缀。改前端请求路径时，注意 Controller 的 `@RequestMapping` 前缀 + 方法路径要和 rewrite 后的结果对齐。
+9. **编译 jar 前先停掉对应服务进程**：正在运行的 java 进程会锁住 target 下的 jar，导致 `mvn package` 报文件被占用。
+
+## 数据库表（26 张基础表 + 多租户扩展）
+
+- 基础 26 张表见 `sql/schema.sql`。
+- 多租户扩展表：`org`（组织）、`warehouse`（仓库）、`supplier`（供应商）、`org_supplier`（组织-供应商多对多）。
+- 加字段：`sku.org_id`、`inventory.org_id`、`inventory_log.org_id`、`purchase_order.org_id`、`warehouse_location.warehouse_id`、`sys_user.user_type`、`sys_user.supplier_id`。
+- 迁移脚本：`sql/multi-tenant-migration.sql`、`sql/supplier-multi-tenant.sql`。
 
 ## 安全约束（改认证/权限相关代码前必读）
 
@@ -90,10 +103,17 @@ cd frontend/web-admin && npm install && npm run dev
 
 ## 目录与产物约定
 
-- `sql/`：数据库脚本（schema.sql）
-- `scripts/`：一键构建/启动脚本（不要写 Windows 专用 `.bat`，统一 `.sh`）
+- `sql/`：数据库脚本（`schema.sql` 基础 26 表 + `multi-tenant-migration.sql` + `supplier-multi-tenant.sql` + `test-data-10-cases.sql`）
+- `scripts/`：Linux/macOS 一键构建/启动脚本（`build.sh`、`start-backend.sh`）
+- 根目录 `start.bat` / `stop.bat`：Windows 一键启动/停止脚本（GBK 编码，改中文提示时注意别破坏编码）
 - `frontend/`：三端前端，各自独立 package.json
 - `target/`、`node_modules/`、`.idea/`、`.vscode/`：构建产物或 IDE 配置，**不要提交**（见 .gitignore）
+
+## 工作流程约束（必须遵守）
+
+1. **不要擅自上传 GitHub**：只在用户明确要求「上传/推送/提交到 GitHub」之后，才执行 `git push` 或 `gh` 相关发布操作。默认只做本地提交（`git commit`），不做远程推送。
+2. **权限不够先提问**：遇到权限不足、无法访问、被安全策略拦截、缺少凭据等无法自行解决的情况时，**不要反复重试或绕过**，应立即向用户说明情况并发出提问，等用户决策后再继续。
+3. **先解释原因再给办法**：用户提问（尤其报错、异常、失败类问题）时，先说明问题的原因/根因，再给出解决办法，不要一上来直接抛解决方案。
 
 ## 收尾提醒
 

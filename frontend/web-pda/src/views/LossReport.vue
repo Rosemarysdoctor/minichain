@@ -86,12 +86,12 @@ async function handleSubmit(values) {
   if (!scanResult.value) return showToast('请先扫码商品')
   submitting.value = true
   try {
-    // POST /api/inventory/loss-report -> 微服务 /loss-report
-    await request.post('/inventory/loss-report', {
+    // POST /api/inventory/loss -> 微服务 /loss
+    await request.post('/inventory/loss', {
       skuId: scanResult.value.skuId,
       batchNo: scanResult.value.batchNo,
       lossType: form.lossType,
-      quantity: Number(form.quantity) || 1,
+      qty: Number(form.quantity) || 1,
       reason: form.reason
     })
     showSuccessToast('报损登记成功')

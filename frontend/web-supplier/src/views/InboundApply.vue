@@ -4,7 +4,7 @@
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px" style="max-width: 560px">
       <el-form-item label="商品 SKU" prop="skuId">
         <el-select v-model="form.skuId" placeholder="选择商品 SKU" filterable style="width: 100%">
-          <el-option v-for="s in skus" :key="s.id" :label="`${s.name}（${s.code || s.barcode || s.id}）`" :value="s.id" />
+          <el-option v-for="s in skus" :key="s.id" :label="`${s.name}（${s.skuCode || s.barcode || s.id}）`" :value="s.id" />
         </el-select>
       </el-form-item>
       <el-form-item label="数量" prop="quantity">

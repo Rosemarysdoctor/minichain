@@ -28,6 +28,12 @@ public class RuleBasedLocationAllocator implements LocationAllocator {
 
     @Override
     public WarehouseLocation recommend(Long categoryId, Long skuId, int qty) {
+        List<WarehouseLocation> list = recommendList(categoryId, skuId, qty);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    @Override
+    public List<WarehouseLocation> recommendList(Long categoryId, Long skuId, int qty) {
         // TODO 品类-库区映射：应从配置/类目表读取，当前返回 null 表示不限制 zone
         String zone = zoneOfCategory(categoryId);
 
@@ -50,8 +56,7 @@ public class RuleBasedLocationAllocator implements LocationAllocator {
                 })
                 // 热度分降序：越热越优先，提升拣货效率
                 .sorted((a, b) -> Integer.compare(b.getHeatScore(), a.getHeatScore()))
-                .findFirst()
-                .orElse(null);
+                .collect(Collectors.toList());
     }
 
     /**

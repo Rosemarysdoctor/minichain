@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.minichain.common.PageResult;
 import com.minichain.common.Result;
 import com.minichain.inventory.entity.StocktakeOrder;
+import com.minichain.inventory.mapper.StocktakeOrderItemMapper;
 import com.minichain.inventory.mapper.StocktakeOrderMapper;
 import com.minichain.inventory.service.StocktakeService;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -28,6 +31,7 @@ public class StocktakeController {
 
     private final StocktakeService stocktakeService;
     private final StocktakeOrderMapper orderMapper;
+    private final StocktakeOrderItemMapper itemMapper;
 
     @PostMapping("/create")
     public Result<StocktakeOrder> create(@RequestBody Map<String, String> body) {
@@ -60,5 +64,39 @@ public class StocktakeController {
         Page<StocktakeOrder> p = orderMapper.selectPage(new Page<>(page, size),
                 Wrappers.<StocktakeOrder>lambdaQuery().orderByDesc(StocktakeOrder::getCreateTime));
         return Result.ok(PageResult.of(p.getTotal(), p.getRecords()));
+    }
+
+    /**
+     * 盘点任务列表（PDA 用，等价 page 的 records 精简版）
+     */
+    @GetMapping("/tasks")
+    public Result<List<Map<String, Object>>> tasks() {
+        List<StocktakeOrder> list = orderMapper.selectList(
+                Wrappers.<StocktakeOrder>lambdaQuery().orderByDesc(StocktakeOrder::getCreateTime));
+        return Result.ok(list.stream().map(o -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", o.getId());
+            m.put("taskNo", o.getStocktakeNo());
+            m.put("status", o.getStatus());
+            m.put("createdAt", o.getCreateTime());
+            return m;
+        }).toList());
+    }
+
+    /**
+     * 盘点任务详情（含明细，供 PDA 录入实盘数量）
+     */
+    @GetMapping("/tasks/{id}")
+    public Result<Map<String, Object>> taskDetail(@PathVariable Long id) {
+        StocktakeOrder order = orderMapper.selectById(id);
+        if (order == null) {
+            return Result.ok(null);
+        }
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", order.getId());
+        data.put("taskNo", order.getStocktakeNo());
+        data.put("status", order.getStatus());
+        data.put("items", itemMapper.listItems(id));
+        return Result.ok(data);
     }
 }

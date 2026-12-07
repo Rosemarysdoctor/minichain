@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.minichain.common.PageResult;
 import com.minichain.common.Result;
+import com.minichain.common.TenantContext;
 import com.minichain.purchase.entity.InboundOrder;
 import com.minichain.purchase.entity.PurchaseOrder;
 import com.minichain.purchase.entity.PurchaseOrderItem;
@@ -11,6 +12,7 @@ import com.minichain.purchase.mapper.InboundOrderMapper;
 import com.minichain.purchase.mapper.PurchaseOrderItemMapper;
 import com.minichain.purchase.mapper.PurchaseOrderMapper;
 import com.minichain.purchase.service.PurchaseOrderService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,7 +31,7 @@ import java.util.Map;
  * TODO 敏感操作（approve/placeOrder）应加 @RequiresPermission（需依赖 minichain-user 模块）
  */
 @RestController
-@RequestMapping("/purchase")
+@RequestMapping("/order")
 @RequiredArgsConstructor
 public class PurchaseOrderController {
 
@@ -81,13 +83,25 @@ public class PurchaseOrderController {
         return Result.ok(orderService.arrive(id, (Map<Long, Integer>) (Map) arrivedMap));
     }
 
+    /**
+     * 取消采购单（仅草稿/待审批/已审批可取消）
+     */
+    @PostMapping("/{id}/cancel")
+    public Result<Void> cancel(@PathVariable Long id) {
+        orderService.cancel(id);
+        return Result.ok();
+    }
+
     @GetMapping("/page")
     public Result<PageResult<PurchaseOrder>> page(@RequestParam(defaultValue = "1") long page,
                                                   @RequestParam(defaultValue = "10") long size,
                                                   @RequestParam(required = false) String orderNo,
-                                                  @RequestParam(required = false) String status) {
+                                                  @RequestParam(required = false) String status,
+                                                  HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
         Page<PurchaseOrder> p = orderMapper.selectPage(new Page<>(page, size),
                 Wrappers.<PurchaseOrder>lambdaQuery()
+                        .eq(orgId != null, PurchaseOrder::getOrgId, orgId)
                         .like(orderNo != null && !orderNo.isBlank(), PurchaseOrder::getOrderNo, orderNo)
                         .eq(status != null && !status.isBlank(), PurchaseOrder::getStatus, status)
                         .orderByDesc(PurchaseOrder::getCreateTime));
@@ -97,8 +111,7 @@ public class PurchaseOrderController {
     @GetMapping("/{id}")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {
         PurchaseOrder order = orderMapper.selectById(id);
-        List<PurchaseOrderItem> items = itemMapper.selectList(
-                Wrappers.<PurchaseOrderItem>lambdaQuery().eq(PurchaseOrderItem::getOrderId, id));
+        List<Map<String, Object>> items = itemMapper.selectItemView(id);
         return Result.ok(Map.of("order", order, "items", items));
     }
 

@@ -39,9 +39,9 @@ import * as echarts from 'echarts'
 import request from '../utils/request'
 
 // 顶部统计卡片
-const dashboard = ref({ skuCount: 0, stockTotal: 0, alertCount: 0, todayInbound: 0, todayOutbound: 0 })
+const dashboard = ref({ skuTotal: 0, stockTotal: 0, alertCount: 0, todayInbound: 0, todayOutbound: 0 })
 const statCards = computed(() => [
-  { label: 'SKU 总数', value: dashboard.value.skuCount, icon: 'Goods', color: '#409EFF' },
+  { label: 'SKU 总数', value: dashboard.value.skuTotal, icon: 'Goods', color: '#409EFF' },
   { label: '库存总量', value: dashboard.value.stockTotal, icon: 'Warehouse', color: '#67C23A' },
   { label: '预警数', value: dashboard.value.alertCount, icon: 'Bell', color: '#E6A23C' },
   { label: '今日出入库', value: `${dashboard.value.todayInbound} / ${dashboard.value.todayOutbound}`, icon: 'Sort', color: '#F56C6C' }
@@ -64,7 +64,7 @@ function renderTurnover(data) {
         type: 'line',
         smooth: true,
         areaStyle: { opacity: 0.15 },
-        data: data.map((i) => i.turnoverRate ?? i.value)
+        data: data.map((i) => i.turnover ?? i.value)
       }
     ]
   })
@@ -78,8 +78,8 @@ function renderTrend(inbound, outbound) {
     xAxis: { type: 'category', data: inbound.map((i) => i.date) },
     yAxis: { type: 'value', name: '数量' },
     series: [
-      { name: '入库', type: 'bar', data: inbound.map((i) => i.count ?? i.value), itemStyle: { color: '#67C23A' } },
-      { name: '出库', type: 'bar', data: outbound.map((i) => i.count ?? i.value), itemStyle: { color: '#F56C6C' } }
+      { name: '入库', type: 'bar', data: inbound.map((i) => i.qty ?? i.count ?? i.value), itemStyle: { color: '#67C23A' } },
+      { name: '出库', type: 'bar', data: outbound.map((i) => i.qty ?? i.count ?? i.value), itemStyle: { color: '#F56C6C' } }
     ]
   })
 }

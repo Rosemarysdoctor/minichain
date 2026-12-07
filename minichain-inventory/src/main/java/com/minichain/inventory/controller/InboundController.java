@@ -38,6 +38,17 @@ public class InboundController {
                 req.getBatchNo(), req.getExpiryDate(), req.getQty()));
     }
 
+    /**
+     * 直接入库（无需收货单）：PDA 扫码商品 + 指定/推荐库位后上架
+     * 请求体：{ "skuId": ..., "batchNo": ..., "locationCode": ..., "quantity": ... }
+     */
+    @PostMapping
+    public Result<Void> directInbound(@RequestBody DirectInboundRequest req) {
+        inboundService.directInbound(req.getSkuId(), req.getBatchNo(),
+                req.getLocationCode(), req.getQuantity() == null ? 1 : req.getQuantity());
+        return Result.ok();
+    }
+
     @GetMapping("/page")
     public Result<PageResult<InboundReceipt>> page(@RequestParam(defaultValue = "1") long page,
                                                    @RequestParam(defaultValue = "10") long size) {
@@ -56,5 +67,16 @@ public class InboundController {
         private String batchNo;
         private LocalDate expiryDate;
         private Integer qty;
+    }
+
+    /**
+     * 直接入库请求体
+     */
+    @Data
+    public static class DirectInboundRequest {
+        private Long skuId;
+        private String batchNo;
+        private String locationCode;
+        private Integer quantity;
     }
 }

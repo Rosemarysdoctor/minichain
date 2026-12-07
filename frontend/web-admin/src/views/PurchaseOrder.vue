@@ -19,9 +19,11 @@
     <!-- 列表 -->
     <el-table v-loading="loading" :data="list" border stripe>
       <el-table-column prop="orderNo" label="采购单号" width="160" />
-      <el-table-column prop="supplierName" label="供应商" width="160" />
+      <el-table-column label="供应商" width="160">
+        <template #default="{ row }">{{ supplierNameOf(row.supplierId) }}</template>
+      </el-table-column>
       <el-table-column label="明细数" width="80" align="center">
-        <template #default="{ row }">{{ row.items?.length ?? row.itemCount }}</template>
+        <template #default="{ row }">{{ row.items?.length ?? row.itemCount ?? '-' }}</template>
       </el-table-column>
       <el-table-column prop="totalAmount" label="总金额(元)" width="120" align="right" />
       <el-table-column label="状态" width="110" align="center">
@@ -30,8 +32,9 @@
         </template>
       </el-table-column>
       <el-table-column prop="createdAt" label="创建时间" width="170" />
-      <el-table-column label="操作" min-width="220" fixed="right">
+      <el-table-column label="操作" min-width="280" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" @click="openDetail(row)">明细</el-button>
           <!-- 操作按钮按状态显示 -->
           <el-button v-if="row.status === 'DRAFT'" link type="primary" @click="submit(row)">提交审批</el-button>
           <el-button v-if="row.status === 'PENDING_APPROVAL'" link type="warning" @click="approve(row)">审批</el-button>
@@ -97,6 +100,33 @@
         <el-button type="primary" :loading="saving" @click="handleCreate">保存草稿</el-button>
       </template>
     </el-dialog>
+
+    <!-- 采购单明细弹窗 -->
+    <el-dialog v-model="detailVisible" title="采购单明细" width="760px">
+      <div v-if="detailOrder" class="detail-header">
+        <el-descriptions :column="3" border size="small">
+          <el-descriptions-item label="采购单号">{{ detailOrder.orderNo }}</el-descriptions-item>
+          <el-descriptions-item label="供应商">{{ supplierNameOf(detailOrder.supplierId) }}</el-descriptions-item>
+          <el-descriptions-item label="状态">
+            <el-tag :type="STATUS_TYPE[detailOrder.status] || 'info'">{{ STATUS_MAP[detailOrder.status] || detailOrder.status }}</el-tag>
+          </el-descriptions-item>
+          <el-descriptions-item label="总金额(元)">{{ detailOrder.totalAmount }}</el-descriptions-item>
+          <el-descriptions-item label="创建时间" :span="2">{{ detailOrder.createTime }}</el-descriptions-item>
+        </el-descriptions>
+      </div>
+
+      <el-table v-loading="detailLoading" :data="detailItems" border stripe style="margin-top: 12px">
+        <el-table-column prop="skuCode" label="SKU 编码" width="120" />
+        <el-table-column prop="skuName" label="SKU 名称" min-width="150" />
+        <el-table-column prop="unit" label="单位" width="70" align="center" />
+        <el-table-column prop="qty" label="采购数量" width="90" align="right" />
+        <el-table-column prop="price" label="单价(元)" width="100" align="right" />
+        <el-table-column prop="arrivedQty" label="已到货" width="80" align="right" />
+        <el-table-column label="小计(元)" width="110" align="right">
+          <template #default="{ row }">{{ (Number(row.qty) * Number(row.price)).toFixed(2) }}</template>
+        </el-table-column>
+      </el-table>
+    </el-dialog>
   </el-card>
 </template>
 
@@ -136,12 +166,39 @@ const query = reactive({ status: null, orderNo: '', page: 1, size: 10 })
 const createVisible = ref(false)
 const newOrder = reactive({ supplierId: null, items: [{ skuId: null, quantity: 1, price: 0 }] })
 
+const detailVisible = ref(false)
+const detailLoading = ref(false)
+const detailOrder = ref(null)
+const detailItems = ref([])
+
+// 打开明细弹窗
+async function openDetail(row) {
+  detailVisible.value = true
+  detailLoading.value = true
+  detailOrder.value = row
+  detailItems.value = []
+  try {
+    // GET /api/purchase/order/{id} -> 微服务 /order/{id}
+    const res = await request.get(`/purchase/order/${row.id}`)
+    detailOrder.value = res.data?.order || row
+    detailItems.value = res.data?.items || []
+  } finally {
+    detailLoading.value = false
+  }
+}
+
+// 供应商名称映射
+function supplierNameOf(id) {
+  const s = suppliers.value.find((x) => x.id === id)
+  return s?.name || (id != null ? `供应商${id}` : '-')
+}
+
 async function loadData() {
   loading.value = true
   try {
     // GET /api/purchase/order/page -> 微服务 /order/page
     const res = await request.get('/purchase/order/page', { params: query })
-    list.value = res.data?.list || []
+    list.value = res.data?.records || []
     total.value = res.data?.total || 0
   } finally {
     loading.value = false
@@ -165,8 +222,12 @@ async function handleCreate() {
   }
   saving.value = true
   try {
-    // POST /api/purchase/order -> 微服务 /order
-    await request.post('/purchase/order', { ...newOrder })
+    // POST /api/purchase/order/create -> 微服务 /order/create
+    // 后端期望 { order: {...}, items: [{ skuId, qty, price }] }
+    await request.post('/purchase/order/create', {
+      order: { supplierId: newOrder.supplierId },
+      items: newOrder.items.map((i) => ({ skuId: i.skuId, qty: i.quantity, price: i.price }))
+    })
     ElMessage.success('采购单已保存')
     createVisible.value = false
     loadData()
@@ -194,7 +255,7 @@ async function approve(row) {
 // 下单
 async function placeOrder(row) {
   await ElMessageBox.confirm(`确认对采购单 ${row.orderNo} 下单？`)
-  await request.post(`/purchase/order/${row.id}/place`)
+  await request.post(`/purchase/order/${row.id}/place-order`)
   ElMessage.success('下单成功')
   loadData()
 }

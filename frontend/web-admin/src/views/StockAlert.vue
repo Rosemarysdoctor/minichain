@@ -3,8 +3,8 @@
     <!-- 三个预警 tab：低库存 / 临期 / 呆滞 -->
     <el-tabs v-model="activeTab" @tab-change="loadAlerts">
       <el-tab-pane label="低库存预警" name="LOW_STOCK" />
-      <el-tab-pane label="临期预警" name="NEAR_EXPIRE" />
-      <el-tab-pane label="呆滞库存" name="DEAD_STOCK" />
+      <el-tab-pane label="临期预警" name="EXPIRING" />
+      <el-tab-pane label="呆滞库存" name="STAGNANT" />
     </el-tabs>
 
     <el-table v-loading="loading" :data="list" border stripe>
@@ -18,10 +18,10 @@
       <!-- 各类型关键字段 -->
       <el-table-column v-if="activeTab === 'LOW_STOCK'" prop="quantity" label="当前库存" width="100" align="right" />
       <el-table-column v-if="activeTab === 'LOW_STOCK'" prop="minStock" label="安全库存" width="100" align="right" />
-      <el-table-column v-if="activeTab === 'NEAR_EXPIRE'" prop="expireDate" label="到期日期" width="120" align="center" />
-      <el-table-column v-if="activeTab === 'NEAR_EXPIRE'" prop="remainDays" label="剩余天数" width="100" align="center" />
-      <el-table-column v-if="activeTab === 'DEAD_STOCK'" prop="lastOutboundDate" label="最后出库" width="120" align="center" />
-      <el-table-column v-if="activeTab === 'DEAD_STOCK'" prop="idleDays" label="呆滞天数" width="100" align="center" />
+      <el-table-column v-if="activeTab === 'EXPIRING'" prop="expireDate" label="到期日期" width="120" align="center" />
+      <el-table-column v-if="activeTab === 'EXPIRING'" prop="remainDays" label="剩余天数" width="100" align="center" />
+      <el-table-column v-if="activeTab === 'STAGNANT'" prop="lastOutboundDate" label="最后出库" width="120" align="center" />
+      <el-table-column v-if="activeTab === 'STAGNANT'" prop="idleDays" label="呆滞天数" width="100" align="center" />
       <el-table-column label="预警级别" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="LEVEL_TYPE[row.level] || 'info'">{{ LEVEL_MAP[row.level] || '一般' }}</el-tag>
@@ -54,15 +54,16 @@ const list = ref([])
 const total = ref(0)
 const query = reactive({ page: 1, size: 10 })
 
-// GET /api/inventory/alerts?type=LOW_STOCK -> 微服务 /alerts
+// GET /api/inventory/location/alerts?type=LOW_STOCK -> 微服务 /location/alerts
 async function loadAlerts() {
   loading.value = true
   try {
-    const res = await request.get('/inventory/alerts', {
+    const res = await request.get('/inventory/location/alerts', {
       params: { type: activeTab.value, ...query }
     })
-    list.value = res.data?.list || res.data || []
-    total.value = res.data?.total || list.value.length
+    // 后端返回 { code, message, data: { total, records } }
+    list.value = res.data?.records || []
+    total.value = res.data?.total || 0
   } finally {
     loading.value = false
   }

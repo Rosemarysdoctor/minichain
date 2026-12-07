@@ -27,8 +27,14 @@ public class SysUser implements Serializable {
 
     private String nickname;
 
+    /** 用户类型：ADMIN-平台超管 OWNER-老板 STAFF-员工 SUPPLIER-供应商 */
+    private String userType;
+
     /** 所属组织 ID */
     private Long orgId;
+
+    /** 供应商 ID（供应商账号时非空） */
+    private Long supplierId;
 
     /** 1-启用 0-禁用 */
     private Integer status;

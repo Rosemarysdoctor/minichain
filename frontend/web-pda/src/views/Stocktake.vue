@@ -105,16 +105,11 @@ const diffList = computed(() =>
 async function handleSubmit() {
   submitting.value = true
   try {
-    // POST /api/inventory/stocktake/submit -> 微服务 /stocktake/submit
-    await request.post('/inventory/stocktake/submit', {
-      taskId: currentTask.value.id,
-      items: currentTask.value.items.map((i) => ({
-        skuId: i.skuId,
-        locationCode: i.locationCode,
-        systemQuantity: i.systemQuantity,
-        actualQuantity: i.actualQuantity
-      }))
-    })
+    // POST /api/inventory/stocktake/{id}/submit -> 微服务 /stocktake/{id}/submit
+    // 后端期望 { itemId: actualQty, ... }
+    const actualMap = {}
+    currentTask.value.items.forEach((i) => { actualMap[i.id] = i.actualQuantity })
+    await request.post(`/inventory/stocktake/${currentTask.value.id}/submit`, actualMap)
     showSuccessToast('盘点结果已提交')
     currentTask.value = null
     loadTasks()

@@ -21,6 +21,9 @@ public class PurchaseOrder implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所属组织 ID（多租户隔离） */
+    private Long orgId;
+
     /** 单号，唯一 */
     private String orderNo;
 

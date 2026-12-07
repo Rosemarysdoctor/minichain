@@ -26,7 +26,7 @@ import java.util.List;
 public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
     /** 白名单路径（无需登录即可访问） */
-    private static final List<String> WHITELIST = List.of("/api/user/login");
+    private static final List<String> WHITELIST = List.of("/api/user/login", "/api/user/register");
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {

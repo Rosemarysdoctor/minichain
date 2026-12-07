@@ -16,8 +16,17 @@
         <el-menu-item index="/purchase">
           <el-icon><ShoppingCart /></el-icon><span>采购单管理</span>
         </el-menu-item>
+        <el-menu-item index="/supplier">
+          <el-icon><Van /></el-icon><span>供应商管理</span>
+        </el-menu-item>
         <el-menu-item index="/inventory">
           <el-icon><Warehouse /></el-icon><span>库存查询</span>
+        </el-menu-item>
+        <el-menu-item index="/inventory-log">
+          <el-icon><Tickets /></el-icon><span>库存流水</span>
+        </el-menu-item>
+        <el-menu-item index="/warehouse">
+          <el-icon><OfficeBuilding /></el-icon><span>仓库管理</span>
         </el-menu-item>
         <el-menu-item index="/stock-alert">
           <el-icon><Bell /></el-icon><span>库存预警</span>

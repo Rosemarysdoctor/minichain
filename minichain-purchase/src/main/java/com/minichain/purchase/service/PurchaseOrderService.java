@@ -183,6 +183,24 @@ public class PurchaseOrderService {
         return inbound;
     }
 
+    /**
+     * 取消采购单：DRAFT/APPROVED 直接取消；PENDING_APPROVAL 退回草稿后取消
+     */
+    @Transactional
+    public void cancel(Long orderId) {
+        PurchaseOrder order = mustGet(orderId);
+        StateMachines.PurchaseStatus status = StateMachines.PurchaseStatus.valueOf(order.getStatus());
+        if (status == StateMachines.PurchaseStatus.PENDING_APPROVAL) {
+            // 状态机无 PENDING_APPROVAL->CANCELLED 直接路径，先退回草稿
+            order.setStatus(StateMachines.PurchaseStatus.DRAFT.name());
+            orderMapper.updateById(order);
+            status = StateMachines.PurchaseStatus.DRAFT;
+        }
+        StateMachines.checkPurchaseTransition(status, StateMachines.PurchaseStatus.CANCELLED);
+        order.setStatus(StateMachines.PurchaseStatus.CANCELLED.name());
+        orderMapper.updateById(order);
+    }
+
     private PurchaseOrder mustGet(Long id) {
         PurchaseOrder order = orderMapper.selectById(id);
         if (order == null) {

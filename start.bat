@@ -45,7 +45,7 @@ set FRONTS=web-admin web-supplier web-pda
 for %%f in (%FRONTS%) do (
     if exist "frontend\%%f\node_modules" (
         echo [启动] frontend\%%f ...
-        start "frontend-%%f" /min cmd /c "cd /d "%ROOT%frontend\%%f" && npm run dev"
+        start "frontend-%%f" /min cmd /c "cd /d "%ROOT%frontend\%%f" && node node_modules\vite\bin\vite.js"
     ) else (
         echo [跳过] frontend\%%f 未安装依赖（缺少 node_modules），请先 npm install
     )

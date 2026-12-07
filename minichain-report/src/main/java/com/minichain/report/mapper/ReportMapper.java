@@ -1,5 +1,6 @@
 package com.minichain.report.mapper;
 
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -66,4 +67,26 @@ public interface ReportMapper {
             ORDER BY date
             """)
     List<Map<String, Object>> turnover(int days);
+
+    /**
+     * 供货统计：按 SKU 聚合采购数量与金额（含时间范围 + 供应商隔离）
+     */
+    @Select("<script>" +
+            "SELECT s.name AS skuName, s.sku_code AS skuCode, " +
+            "IFNULL(SUM(i.qty), 0) AS quantity, " +
+            "IFNULL(SUM(i.qty * i.price), 0) AS amount " +
+            "FROM purchase_order_item i " +
+            "JOIN sku s ON s.id = i.sku_id " +
+            "JOIN purchase_order o ON o.id = i.order_id " +
+            "<where>" +
+            "<if test='supplierId != null'> AND o.supplier_id = #{supplierId}</if>" +
+            "<if test='beginDate != null and beginDate != \"\"'> AND DATE(o.create_time) &gt;= #{beginDate}</if>" +
+            "<if test='endDate != null and endDate != \"\"'> AND DATE(o.create_time) &lt;= #{endDate}</if>" +
+            "</where>" +
+            "GROUP BY s.id, s.name, s.sku_code " +
+            "ORDER BY quantity DESC" +
+            "</script>")
+    List<Map<String, Object>> supplyStats(@Param("beginDate") String beginDate,
+                                          @Param("endDate") String endDate,
+                                          @Param("supplierId") Long supplierId);
 }

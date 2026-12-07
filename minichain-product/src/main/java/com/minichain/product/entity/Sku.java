@@ -20,6 +20,9 @@ public class Sku implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所属组织 ID（多租户隔离，空=平台共享） */
+    private Long orgId;
+
     /** SKU 编码，唯一 */
     private String skuCode;
 

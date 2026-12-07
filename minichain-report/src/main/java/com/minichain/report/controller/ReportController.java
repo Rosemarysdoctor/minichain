@@ -1,7 +1,9 @@
 package com.minichain.report.controller;
 
 import com.minichain.common.Result;
+import com.minichain.common.TenantContext;
 import com.minichain.report.mapper.ReportMapper;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -58,5 +60,18 @@ public class ReportController {
         data.put("todayInbound", reportMapper.sumTodayInbound());
         data.put("todayOutbound", reportMapper.sumTodayOutbound());
         return Result.ok(data);
+    }
+
+    /**
+     * 供货统计（供应商端）：按 SKU 聚合供货量/金额，按当前供应商隔离
+     */
+    @GetMapping("/supply-stats")
+    public Result<List<Map<String, Object>>> supplyStats(@RequestParam(required = false) String beginDate,
+                                                         @RequestParam(required = false) String endDate,
+                                                         HttpServletRequest request) {
+        String b = beginDate == null ? "" : beginDate;
+        String e = endDate == null ? "" : endDate;
+        Long supplierId = TenantContext.getSupplierId(request.getHeader("Authorization"));
+        return Result.ok(reportMapper.supplyStats(b, e, supplierId));
     }
 }

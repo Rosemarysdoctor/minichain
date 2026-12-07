@@ -7,6 +7,7 @@ import com.minichain.common.Result;
 import com.minichain.inventory.entity.OutboundOrder;
 import com.minichain.inventory.entity.OutboundOrderItem;
 import com.minichain.inventory.mapper.OutboundOrderMapper;
+import com.minichain.inventory.mapper.OutboundOrderItemMapper;
 import com.minichain.inventory.service.OutboundService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -31,6 +33,7 @@ public class OutboundController {
 
     private final OutboundService outboundService;
     private final OutboundOrderMapper orderMapper;
+    private final OutboundOrderItemMapper itemMapper;
 
     /**
      * 创建出库单，请求体：{ "order": {...}, "items": [...] }
@@ -71,6 +74,26 @@ public class OutboundController {
         Page<OutboundOrder> p = orderMapper.selectPage(new Page<>(page, size),
                 Wrappers.<OutboundOrder>lambdaQuery().orderByDesc(OutboundOrder::getCreateTime));
         return Result.ok(PageResult.of(p.getTotal(), p.getRecords()));
+    }
+
+    /**
+     * 按出库单号查询（PDA 扫码出库加载拣货明细）
+     */
+    @GetMapping("/{outboundNo}")
+    public Result<Map<String, Object>> byNo(@PathVariable String outboundNo) {
+        OutboundOrder order = orderMapper.selectOne(Wrappers.<OutboundOrder>lambdaQuery()
+                .eq(OutboundOrder::getOutboundNo, outboundNo));
+        if (order == null) {
+            return Result.ok(null);
+        }
+        List<Map<String, Object>> items = itemMapper.listPickItems(order.getId());
+        Map<String, Object> data = new HashMap<>();
+        data.put("id", order.getId());
+        data.put("outboundNo", order.getOutboundNo());
+        data.put("status", order.getStatus());
+        data.put("customerName", order.getCustomerName());
+        data.put("items", items);
+        return Result.ok(data);
     }
 
     @Data
