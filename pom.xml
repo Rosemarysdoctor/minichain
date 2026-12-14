@@ -35,6 +35,9 @@
         <flowable.version>7.0.1</flowable.version>
         <jjwt.version>0.12.5</jjwt.version>
         <lombok.version>1.18.30</lombok.version>
+        <!-- JaCoCo agent 在中文路径下写 exec 文件会静默失败，改放系统临时目录 -->
+        <jacoco.destFile>${java.io.tmpdir}/jacoco-${project.artifactId}.exec</jacoco.destFile>
+        <jacoco.dataFile>${java.io.tmpdir}/jacoco-${project.artifactId}.exec</jacoco.dataFile>
     </properties>
 
     <dependencyManagement>
@@ -96,5 +99,59 @@
                 </plugin>
             </plugins>
         </pluginManagement>
+        <plugins>
+            <!-- JaCoCo 覆盖率统计：mvn test 后生成 target/site/jacoco/index.html -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <configuration>
+                    <!-- 覆盖率聚焦业务代码：排除实体/DTO/配置/启动类/Mapper 接口 -->
+                    <excludes>
+                        <exclude>**/entity/**</exclude>
+                        <exclude>**/dto/**</exclude>
+                        <exclude>**/config/**</exclude>
+                        <exclude>**/mapper/**</exclude>
+                        <exclude>**/*Application.class</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <!-- 覆盖率门禁：mvn verify 时强制每个模块行覆盖率 >= 60%，不达标直接构建失败 -->
+                    <execution>
+                        <id>check-coverage</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.60</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

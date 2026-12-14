@@ -50,7 +50,7 @@ public class InboundService {
      */
     @Transactional
     public InboundReceipt scanInbound(Long receiptId, Long skuId, String batchNo,
-                                      LocalDate expiryDate, int qty) {
+                                      LocalDate expiryDate, int qty, Long orgId) {
         if (qty <= 0) {
             throw new BizException("入库数量必须大于 0");
         }
@@ -80,9 +80,11 @@ public class InboundService {
             Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                     .eq(Inventory::getSkuId, skuId)
                     .eq(Inventory::getBatchNo, batchNo)
-                    .eq(Inventory::getLocationId, location.getId()));
+                    .eq(Inventory::getLocationId, location.getId())
+                    .eq(orgId != null, Inventory::getOrgId, orgId));
             if (inv == null) {
                 inv = new Inventory();
+                inv.setOrgId(orgId);
                 inv.setSkuId(skuId);
                 inv.setBatchNo(batchNo);
                 inv.setExpiryDate(expiryDate);
@@ -98,7 +100,7 @@ public class InboundService {
 
             // 写库存流水
             writeLog(skuId, batchNo, location.getId(), "IN", qty,
-                    receipt.getReceiptNo(), "扫码入库上架");
+                    receipt.getReceiptNo(), "扫码入库上架", orgId);
 
             // 收货单状态流转：WAIT_RECEIVE -> RECEIVING
             // TODO 全部明细收齐后应置 PUTAWAY / FINISHED（需入库单明细表支持）
@@ -112,7 +114,13 @@ public class InboundService {
 
     void writeLog(Long skuId, String batchNo, Long locationId, String opType,
                   int qty, String bizNo, String remark) {
+        writeLog(skuId, batchNo, locationId, opType, qty, bizNo, remark, null);
+    }
+
+    void writeLog(Long skuId, String batchNo, Long locationId, String opType,
+                  int qty, String bizNo, String remark, Long orgId) {
         InventoryLog logEntry = new InventoryLog();
+        logEntry.setOrgId(orgId);
         logEntry.setSkuId(skuId);
         logEntry.setBatchNo(batchNo);
         logEntry.setLocationId(locationId);
@@ -129,7 +137,7 @@ public class InboundService {
      * 供 PDA 端独立入库作业使用，绕过采购收货单流程。
      */
     @Transactional
-    public void directInbound(Long skuId, String batchNo, String locationCode, int qty) {
+    public void directInbound(Long skuId, String batchNo, String locationCode, int qty, Long orgId) {
         if (qty <= 0) {
             throw new BizException("入库数量必须大于 0");
         }
@@ -155,9 +163,11 @@ public class InboundService {
             Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                     .eq(Inventory::getSkuId, skuId)
                     .eq(Inventory::getBatchNo, batchNo)
-                    .eq(Inventory::getLocationId, location.getId()));
+                    .eq(Inventory::getLocationId, location.getId())
+                    .eq(orgId != null, Inventory::getOrgId, orgId));
             if (inv == null) {
                 inv = new Inventory();
+                inv.setOrgId(orgId);
                 inv.setSkuId(skuId);
                 inv.setBatchNo(batchNo);
                 inv.setLocationId(location.getId());
@@ -170,7 +180,7 @@ public class InboundService {
                 inventoryMapper.updateById(inv);
             }
             writeLog(skuId, batchNo, location.getId(), "IN", qty,
-                    "DIRECT-" + System.currentTimeMillis(), "PDA 直接入库上架");
+                    "DIRECT-" + System.currentTimeMillis(), "PDA 直接入库上架", orgId);
         } finally {
             lockUtil.unlock(lockKey, token);
         }

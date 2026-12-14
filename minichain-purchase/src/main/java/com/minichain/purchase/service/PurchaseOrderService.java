@@ -44,13 +44,19 @@ public class PurchaseOrderService {
     private final ObjectMapper objectMapper;
 
     /**
-     * 创建采购单（DRAFT）
+     * 创建采购单（DRAFT）。
+     * orgId 为 null 表示平台超管创建；否则强制归属当前组织。
      */
     @Transactional
-    public PurchaseOrder create(PurchaseOrder order, List<PurchaseOrderItem> items) {
+    public PurchaseOrder create(PurchaseOrder order, List<PurchaseOrderItem> items, Long orgId) {
+        order.setId(null);
         order.setOrderNo("PO" + LocalDateTime.now().format(NO_FMT)
                 + ThreadLocalRandom.current().nextInt(100, 999));
         order.setStatus(StateMachines.PurchaseStatus.DRAFT.name());
+        // 强制归属当前组织，防止客户端注入他人 orgId
+        order.setOrgId(orgId);
+        order.setCreatorId(null);
+        order.setApproverId(null);
         BigDecimal total = items == null ? BigDecimal.ZERO : items.stream()
                 .map(i -> i.getPrice().multiply(BigDecimal.valueOf(i.getQty())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -59,6 +65,7 @@ public class PurchaseOrderService {
 
         if (items != null) {
             for (PurchaseOrderItem item : items) {
+                item.setId(null);
                 item.setOrderId(order.getId());
                 item.setArrivedQty(0);
                 itemMapper.insert(item);
@@ -68,34 +75,39 @@ public class PurchaseOrderService {
     }
 
     /**
-     * 提交审批：DRAFT -> PENDING_APPROVAL（状态机校验）
+     * 提交审批：DRAFT -> PENDING_APPROVAL（状态机校验），记录提交人。
      */
     @Transactional
-    public void submit(Long orderId) {
-        PurchaseOrder order = mustGet(orderId);
+    public void submit(Long orderId, Long orgId, Long userId) {
+        PurchaseOrder order = mustGetOwned(orderId, orgId);
         StateMachines.checkPurchaseTransition(
                 StateMachines.PurchaseStatus.valueOf(order.getStatus()),
                 StateMachines.PurchaseStatus.PENDING_APPROVAL);
         order.setStatus(StateMachines.PurchaseStatus.PENDING_APPROVAL.name());
+        order.setCreatorId(userId);
         orderMapper.updateById(order);
     }
 
     /**
      * 审批通过：PENDING_APPROVAL -> APPROVED
-     * TODO 接入 Flowable 后由审批回调触发本方法
+     * 职责分离：审批人不得与提交人相同（自提自批），审批人从 token 取而非 body。
      */
     @Transactional
-    public void approve(Long orderId) {
-        PurchaseOrder order = mustGet(orderId);
+    public void approve(Long orderId, Long orgId, Long userId) {
+        PurchaseOrder order = mustGetOwned(orderId, orgId);
         StateMachines.checkPurchaseTransition(
                 StateMachines.PurchaseStatus.valueOf(order.getStatus()),
                 StateMachines.PurchaseStatus.APPROVED);
+        if (order.getCreatorId() != null && order.getCreatorId().equals(userId)) {
+            throw new BizException("提交人与审批人不能为同一人（职责分离）");
+        }
         // 预留 Flowable 审批流（骨架直接返回通过）
         boolean approved = flowableApprovalService.startApproval(orderId);
         if (!approved) {
             throw new BizException("审批未通过");
         }
         order.setStatus(StateMachines.PurchaseStatus.APPROVED.name());
+        order.setApproverId(userId);
         orderMapper.updateById(order);
     }
 
@@ -104,8 +116,8 @@ public class PurchaseOrderService {
      * 写本地消息（与业务同事务），并发送 MQ；发送失败由补偿任务兜底。
      */
     @Transactional
-    public void placeOrder(Long orderId) {
-        PurchaseOrder order = mustGet(orderId);
+    public void placeOrder(Long orderId, Long orgId) {
+        PurchaseOrder order = mustGetOwned(orderId, orgId);
         StateMachines.checkPurchaseTransition(
                 StateMachines.PurchaseStatus.valueOf(order.getStatus()),
                 StateMachines.PurchaseStatus.ORDERED);
@@ -126,8 +138,8 @@ public class PurchaseOrderService {
      * 按明细 arrivedQty 与 qty 比较判断，并生成入库单推给库存服务。
      */
     @Transactional
-    public InboundOrder arrive(Long orderId, Map<Long, Integer> arrivedMap) {
-        PurchaseOrder order = mustGet(orderId);
+    public InboundOrder arrive(Long orderId, Map<Long, Integer> arrivedMap, Long orgId) {
+        PurchaseOrder order = mustGetOwned(orderId, orgId);
 
         List<PurchaseOrderItem> items = itemMapper.selectList(
                 Wrappers.<PurchaseOrderItem>lambdaQuery().eq(PurchaseOrderItem::getOrderId, orderId));
@@ -187,8 +199,8 @@ public class PurchaseOrderService {
      * 取消采购单：DRAFT/APPROVED 直接取消；PENDING_APPROVAL 退回草稿后取消
      */
     @Transactional
-    public void cancel(Long orderId) {
-        PurchaseOrder order = mustGet(orderId);
+    public void cancel(Long orderId, Long orgId) {
+        PurchaseOrder order = mustGetOwned(orderId, orgId);
         StateMachines.PurchaseStatus status = StateMachines.PurchaseStatus.valueOf(order.getStatus());
         if (status == StateMachines.PurchaseStatus.PENDING_APPROVAL) {
             // 状态机无 PENDING_APPROVAL->CANCELLED 直接路径，先退回草稿
@@ -205,6 +217,18 @@ public class PurchaseOrderService {
         PurchaseOrder order = orderMapper.selectById(id);
         if (order == null) {
             throw new BizException("采购单不存在: " + id);
+        }
+        return order;
+    }
+
+    /**
+     * 取单并校验归属（对应安全审计 #6 IDOR 修复）。
+     * orgId 为 null 表示平台超管，可操作全部；否则单据 orgId 必须与当前 orgId 一致。
+     */
+    private PurchaseOrder mustGetOwned(Long id, Long orgId) {
+        PurchaseOrder order = mustGet(id);
+        if (orgId != null && !orgId.equals(order.getOrgId())) {
+            throw new BizException(403, "无权操作其他组织的采购单");
         }
         return order;
     }

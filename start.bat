@@ -28,11 +28,14 @@ echo.
 
 rem ---------- 启动后端 6 个微服务 ----------
 echo ---------- 后端服务 ----------
+rem JWT 密钥：本地开发专用（仅本机调试用，生产环境必须替换为随机密钥并妥善保管）
+rem 从环境变量注入，避免硬编码进源码/yml；common 的 JwtTokenVerifier 与 user 的 JwtConfig 共用此密钥
+set "MINICHAIN_JWT_SECRET=local-dev-only-jwt-secret-0123456789-0123456789"
 set MODULES=minichain-gateway minichain-user minichain-product minichain-purchase minichain-inventory minichain-report
 for %%m in (%MODULES%) do (
     if exist "%%m\target\%%m-1.0.0.jar" (
         echo [启动] %%m ...
-        start "%%m" /min cmd /c "cd /d "%ROOT%" && java -jar %%m\target\%%m-1.0.0.jar"
+        start "%%m" /min cmd /c "cd /d "%ROOT%" && set MINICHAIN_JWT_SECRET=!MINICHAIN_JWT_SECRET! && java -jar %%m\target\%%m-1.0.0.jar"
     ) else (
         echo [跳过] %%m 未编译（缺少 target\%%m-1.0.0.jar），请先运行 scripts\build.sh 或 mvn install
     )
@@ -55,7 +58,7 @@ echo.
 echo ============================================================
 echo   启动完成！
 echo   后端网关 : http://localhost:8080
-echo   管理后台 : http://localhost:5173  (admin / admin123)
+echo   管理后台 : http://localhost:5173  (admin / 见 sql\schema.sql 初始化数据)
 echo   供应商端 : http://localhost:5174
 echo   PDA 端   : http://localhost:5175
 echo.

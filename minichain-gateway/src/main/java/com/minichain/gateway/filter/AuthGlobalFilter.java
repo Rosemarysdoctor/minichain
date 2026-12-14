@@ -1,5 +1,6 @@
 package com.minichain.gateway.filter;
 
+import com.minichain.common.JwtTokenVerifier;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -16,35 +17,54 @@ import java.util.List;
 
 /**
  * 全局鉴权过滤器：
- * 1. 白名单（登录接口）直接放行；
- * 2. 其余请求校验 Authorization 请求头非空，否则返回 401。
+ * 1. 白名单（登录/注册接口）直接放行；
+ * 2. 其余请求校验 Authorization 头的 JWT 签名与过期时间，失败返回 401。
  * <p>
- * TODO 扩展点：当前仅做 token 非空校验，生产环境应替换为完整 JWT 签名校验 +
- * 过期时间校验 + 用户状态校验（可复用 minichain-user 的 JwtUtil 逻辑）。
+ * 修复要点（对应安全审计 #1/#13）：
+ * - 由"仅校验 token 非空"升级为完整验签（复用 common 的 JwtTokenVerifier）；
+ * - 白名单由 startsWith 前缀匹配改为精确路径匹配，杜绝
+ *   /api/user/loginXXX 之类的前缀误放行。
  */
 @Component
 public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
-    /** 白名单路径（无需登录即可访问） */
-    private static final List<String> WHITELIST = List.of("/api/user/login", "/api/user/register");
+    /** 白名单路径（无需登录即可访问），精确匹配 */
+    private static final List<String> WHITELIST = List.of(
+            "/api/user/login",
+            "/api/user/register",
+            "/api/user/supplier/register");
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
 
-        // 白名单放行
-        if (WHITELIST.stream().anyMatch(path::startsWith)) {
+        // 白名单精确放行
+        if (isWhitelisted(path)) {
             return chain.filter(exchange);
         }
 
-        // 校验 Authorization 头是否存在且非空
-        String token = exchange.getRequest().getHeaders().getFirst("Authorization");
-        if (token == null || token.isBlank()) {
-            return unauthorized(exchange, "未登录或缺少 Authorization 请求头");
+        // 完整 JWT 验签（签名 + 过期）
+        String authorization = exchange.getRequest().getHeaders().getFirst("Authorization");
+        if (!JwtTokenVerifier.isValid(authorization)) {
+            return unauthorized(exchange, "未登录或 token 无效");
         }
 
-        // TODO 完整 JWT 校验：解析签名、校验 exp、校验用户状态
         return chain.filter(exchange);
+    }
+
+    /**
+     * 白名单精确匹配：仅当路径与白名单条目完全一致时放行。
+     */
+    private boolean isWhitelisted(String path) {
+        if (path == null) {
+            return false;
+        }
+        for (String item : WHITELIST) {
+            if (item.equals(path)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {

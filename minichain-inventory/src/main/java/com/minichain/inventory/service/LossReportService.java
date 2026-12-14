@@ -64,7 +64,7 @@ public class LossReportService {
      * 扣减对应批次库存并写报损流水。
      */
     @Transactional
-    public void process(Long id) {
+    public void process(Long id, Long orgId) {
         LossReport report = mustGet(id);
         StateMachines.LossStatus status = StateMachines.LossStatus.valueOf(report.getStatus());
         if (status != StateMachines.LossStatus.APPROVED) {
@@ -81,6 +81,7 @@ public class LossReportService {
             Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                     .eq(Inventory::getSkuId, report.getSkuId())
                     .eq(Inventory::getBatchNo, report.getBatchNo())
+                    .eq(orgId != null, Inventory::getOrgId, orgId)
                     .eq(report.getLocationId() != null, Inventory::getLocationId, report.getLocationId()));
             if (inv == null || inv.getQty() < report.getQty()) {
                 throw new BizException("报损核销异常：批次库存不足");
@@ -89,7 +90,7 @@ public class LossReportService {
             inventoryMapper.updateById(inv);
 
             inboundService.writeLog(report.getSkuId(), report.getBatchNo(), report.getLocationId(),
-                    "LOSS", report.getQty(), report.getLossNo(), "报损核销: " + report.getReason());
+                    "LOSS", report.getQty(), report.getLossNo(), "报损核销: " + report.getReason(), orgId);
         } finally {
             lockUtil.unlock(lockKey, token);
         }

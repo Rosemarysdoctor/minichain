@@ -1,16 +1,16 @@
 package com.minichain.common;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import io.jsonwebtoken.Claims;
 
 /**
- * 租户上下文工具：从 JWT token 中解析当前登录用户的 orgId / userId。
+ * 租户上下文工具：从 JWT token 中解析当前登录用户的 orgId / userId / supplierId。
  * <p>
- * 说明：这里仅读取 JWT 的 payload 明文（Base64 解码），不做签名校验——
- * 签名校验由登录签发与网关负责；本工具用于业务侧数据隔离，读取 orgId 做查询过滤。
+ * 修复要点（对应安全审计 #2）：本工具改为通过 {@link JwtTokenVerifier} 先验签、
+ * 再读取 claims，杜绝"裸读 Base64 payload 伪造租户身份"的漏洞。签名或过期校验
+ * 不通过时返回 null，业务侧应据此拒绝请求或按未认证处理。
  * <p>
  * orgId 为 null 表示平台超管（admin），可查看全部数据；否则按 orgId 隔离。
- * 仅依赖 JDK，不引入 jackson/jjwt，供所有业务模块（依赖 common）直接使用。
+ * 仅依赖 JDK + jjwt（由 common 提供），供所有业务模块直接使用。
  */
 public final class TenantContext {
 
@@ -18,81 +18,76 @@ public final class TenantContext {
     }
 
     /**
-     * 从 Authorization 头（Bearer xxx）解析 orgId；无 token 或解析失败返回 null
+     * 从 Authorization 头（Bearer xxx）解析并验签 token，返回 claims。
+     * 验签失败 / 过期 / 非法均返回 null。
+     */
+    public static Claims verify(String authorization) {
+        return JwtTokenVerifier.parse(authorization);
+    }
+
+    /**
+     * 从 Authorization 头解析 orgId；无 token / 验签失败 / 无 orgId 返回 null
      */
     public static Long getOrgId(String authorization) {
-        return getLongClaim(authorization, "orgId");
+        Claims claims = verify(authorization);
+        if (claims == null) {
+            return null;
+        }
+        return toLong(claims.get("orgId"));
     }
 
     /**
      * 从 Authorization 头解析 userId
      */
     public static Long getUserId(String authorization) {
-        return getLongClaim(authorization, "userId");
+        Claims claims = verify(authorization);
+        if (claims == null) {
+            return null;
+        }
+        return toLong(claims.get("userId"));
     }
 
     /**
      * 从 Authorization 头解析 supplierId（供应商账号才有）
      */
     public static Long getSupplierId(String authorization) {
-        return getLongClaim(authorization, "supplierId");
+        Claims claims = verify(authorization);
+        if (claims == null) {
+            return null;
+        }
+        return toLong(claims.get("supplierId"));
     }
 
-    private static Long getLongClaim(String authorization, String key) {
-        String payload = payloadJson(authorization);
-        if (payload == null) {
+    /**
+     * 从 Authorization 头解析 userType（ADMIN/OWNER/STAFF/SUPPLIER）
+     */
+    public static String getUserType(String authorization) {
+        Claims claims = verify(authorization);
+        if (claims == null) {
             return null;
         }
-        // 简单解析 "key":<数字>，兼容 "key":123 与 "key":"123"
-        int idx = payload.indexOf("\"" + key + "\"");
-        if (idx < 0) {
+        Object v = claims.get("userType");
+        return v == null ? null : v.toString();
+    }
+
+    /**
+     * 从 Authorization 头解析登录用户名（subject）
+     */
+    public static String getUsername(String authorization) {
+        Claims claims = verify(authorization);
+        if (claims == null) {
             return null;
         }
-        int colon = payload.indexOf(':', idx);
-        if (colon < 0) {
-            return null;
-        }
-        int start = colon + 1;
-        // 跳过空白
-        while (start < payload.length() && (payload.charAt(start) == ' ' || payload.charAt(start) == '\t')) {
-            start++;
-        }
-        if (start >= payload.length()) {
-            return null;
-        }
-        // 可能是字符串 "123" 或数字 123
-        boolean quoted = payload.charAt(start) == '"';
-        if (quoted) {
-            start++;
-        }
-        int end = start;
-        while (end < payload.length() && Character.isDigit(payload.charAt(end))) {
-            end++;
-        }
-        if (end == start) {
+        return claims.getSubject();
+    }
+
+    private static Long toLong(Object v) {
+        if (v == null) {
             return null;
         }
         try {
-            return Long.valueOf(payload.substring(start, end));
+            return Long.valueOf(v.toString());
         } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static String payloadJson(String authorization) {
-        if (authorization == null || authorization.isBlank()) {
-            return null;
-        }
-        String token = authorization.startsWith("Bearer ")
-                ? authorization.substring(7).trim() : authorization.trim();
-        String[] parts = token.split("\\.");
-        if (parts.length < 2) {
-            return null;
-        }
-        try {
-            byte[] payload = Base64.getUrlDecoder().decode(parts[1]);
-            return new String(payload, StandardCharsets.UTF_8);
-        } catch (Exception e) {
             return null;
         }
     }

@@ -4,6 +4,7 @@ import com.minichain.common.BizException;
 import com.minichain.inventory.entity.Inventory;
 import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -25,6 +26,7 @@ public final class FefoPlanner {
 
     /** 单个批次的分配结果 */
     @Data
+    @NoArgsConstructor  // Jackson 反序列化 allocDetail 需要无参构造器（否则 ship 解析失败）
     @AllArgsConstructor
     public static class Allocation {
         private String batchNo;

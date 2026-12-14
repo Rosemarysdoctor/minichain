@@ -41,19 +41,22 @@ public class StocktakeService {
      * 创建盘点任务：按库区快照当前账面库存生成盘点明细（WAIT_COUNT）
      */
     @Transactional
-    public StocktakeOrder create(String zone, String remark) {
+    public StocktakeOrder create(String zone, String remark, Long orgId) {
         StocktakeOrder order = new StocktakeOrder();
         order.setStocktakeNo("ST" + LocalDateTime.now().format(NO_FMT)
                 + ThreadLocalRandom.current().nextInt(100, 999));
         order.setZone(zone);
         order.setRemark(remark);
+        order.setOrgId(orgId);
         order.setStatus(StateMachines.StocktakeStatus.WAIT_COUNT.name());
         orderMapper.insert(order);
 
-        // 快照账面库存为盘点明细
+        // 快照账面库存为盘点明细（按组织隔离）
         // TODO 按库区盘点需关联 warehouse_location 按 zone 过滤，骨架简化为全量库存快照
         List<Inventory> snapshot = inventoryMapper.selectList(
-                Wrappers.<Inventory>lambdaQuery().ne(Inventory::getQty, 0));
+                Wrappers.<Inventory>lambdaQuery()
+                        .ne(Inventory::getQty, 0)
+                        .eq(orgId != null, Inventory::getOrgId, orgId));
         for (Inventory inv : snapshot) {
             StocktakeOrderItem item = new StocktakeOrderItem();
             item.setOrderId(order.getId());
@@ -101,7 +104,7 @@ public class StocktakeService {
      * 差异复核：approved=true -> FINISHED 并按差异调整库存；否则退回盘点中
      */
     @Transactional
-    public void review(Long stocktakeId, boolean approved, String reviewer) {
+    public void review(Long stocktakeId, boolean approved, String reviewer, Long orgId) {
         StocktakeOrder order = orderMapper.selectById(stocktakeId);
         if (order == null) {
             throw new BizException("盘点单不存在");
@@ -122,6 +125,7 @@ public class StocktakeService {
                 Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                         .eq(Inventory::getSkuId, item.getSkuId())
                         .eq(Inventory::getBatchNo, item.getBatchNo())
+                        .eq(orgId != null, Inventory::getOrgId, orgId)
                         .eq(item.getLocationId() != null, Inventory::getLocationId, item.getLocationId()));
                 if (inv == null) {
                     throw new BizException("库存记录不存在, skuId=" + item.getSkuId());
@@ -134,6 +138,7 @@ public class StocktakeService {
                 inventoryMapper.updateById(inv);
 
                 InventoryLog logEntry = new InventoryLog();
+                logEntry.setOrgId(orgId);
                 logEntry.setSkuId(item.getSkuId());
                 logEntry.setBatchNo(item.getBatchNo());
                 logEntry.setLocationId(item.getLocationId());

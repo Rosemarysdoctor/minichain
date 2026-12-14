@@ -6,6 +6,10 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+# JWT 密钥：本地开发专用（仅本机调试，生产环境必须替换为随机密钥并妥善保管）
+# 从环境变量注入，避免硬编码进源码/yml；common 的 JwtTokenVerifier 与 user 的 JwtConfig 共用
+export MINICHAIN_JWT_SECRET="${MINICHAIN_JWT_SECRET:-local-dev-only-jwt-secret-0123456789-0123456789}"
+
 PIDS=()
 cleanup() {
   echo "停止所有后端服务..."

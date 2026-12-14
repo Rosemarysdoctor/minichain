@@ -29,6 +29,12 @@ public class PurchaseOrder implements Serializable {
 
     private Long supplierId;
 
+    /** 提交人（用户 ID），职责分离校验用 */
+    private Long creatorId;
+
+    /** 审批人（用户 ID），审批通过时记录 */
+    private Long approverId;
+
     /** 状态：DRAFT/PENDING_APPROVAL/APPROVED/ORDERED/PARTIAL_ARRIVED/COMPLETED/CANCELLED */
     private String status;
 

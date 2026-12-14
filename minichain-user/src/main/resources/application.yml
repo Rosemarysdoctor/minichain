@@ -5,17 +5,18 @@ spring:
   application:
     name: user-service
   datasource:
-    url: jdbc:mysql://localhost:3306/minichain?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
-    username: root
-    password: '@Yn8098276'
+    url: ${DB_URL:jdbc:mysql://localhost:3306/minichain?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:root}
+    # 密码通过环境变量 DB_PASSWORD 注入；默认值仅供本地开发，生产必须轮换并注入
+    password: ${DB_PASSWORD:@Yn8098276}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
 # ===== 自定义配置 =====
 minichain:
   jwt:
-    # JWT 签名密钥：生产环境必须通过环境变量 MINICHAIN_JWT_SECRET 注入，禁止硬编码；
-    # 本地开发默认值仅为占位，长度需 >= 32 字节
-    secret: ${MINICHAIN_JWT_SECRET:minichain-dev-secret-change-me-in-production-0123456789}
+    # JWT 签名密钥：必须通过环境变量 MINICHAIN_JWT_SECRET 注入（>= 32 字节），禁止硬编码；
+    # 本地开发请在 start.bat / scripts/start-backend.sh 中注入本地专用密钥，而非写死在 yml
+    secret: ${MINICHAIN_JWT_SECRET}
     # token 有效期（小时）
     expire-hours: 24
 
@@ -29,7 +30,8 @@ minichain:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # SQL 日志：开发默认开启，生产建议注入 SQL_LOG=false 关闭，避免参数明文泄露
+    log-impl: ${SQL_LOG:org.apache.ibatis.logging.stdout.StdOutImpl}
   global-config:
     db-config:
       id-type: assign_id

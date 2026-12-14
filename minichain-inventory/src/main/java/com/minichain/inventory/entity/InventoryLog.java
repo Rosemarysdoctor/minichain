@@ -20,6 +20,9 @@ public class InventoryLog implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所属组织 ID（多租户隔离） */
+    private Long orgId;
+
     private Long skuId;
 
     private String batchNo;

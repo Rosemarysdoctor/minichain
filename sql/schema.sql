@@ -376,6 +376,8 @@ CREATE TABLE alert_record (
 
 -- 管理员账号（密码已 BCrypt 加密，明文为 admin123）
 -- 说明：PasswordUtil 使用 BCryptPasswordEncoder 比对，此哈希为 admin123 的 cost=10、$2a$ 前缀哈希
+-- 【安全提示】admin123 仅为初始化默认口令，公开展示在脚本与文档中，属弱口令；
+--            首次登录后务必立即修改管理员密码（生产/演示环境必须修改），否则任何拿到本仓库的人都能登录。
 INSERT INTO sys_user (id, username, password, nickname, status) VALUES
 (1, 'admin', '$2a$10$BT2k2XiuUY8n0MPyWgBbceu.pJt51UCQjjQRbQoKhdS4vgrp1.Ml6', '系统管理员', 1);
 

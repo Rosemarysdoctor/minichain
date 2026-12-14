@@ -70,7 +70,7 @@ public class OutboundService {
      * 锁定：lockedQty 增加，qty 不变（可售 = qty - lockedQty）。
      */
     @Transactional
-    public void scanPick(Long outboundId, Long skuId, int qty) {
+    public void scanPick(Long outboundId, Long skuId, int qty, Long orgId) {
         if (qty <= 0) {
             throw new BizException("拣货数量必须大于 0");
         }
@@ -102,8 +102,8 @@ public class OutboundService {
             throw new BizException("获取库存锁失败，请稍后重试");
         }
         try {
-            // ===== FEFO 批次分配 =====
-            int remaining = allocateFefo(item, qty);
+            // ===== FEFO 批次分配（按组织隔离库存） =====
+            int remaining = allocateFefo(item, qty, orgId);
 
             item.setPickedQty(item.getPickedQty() + qty);
             itemMapper.updateById(item);
@@ -130,10 +130,11 @@ public class OutboundService {
      *
      * @return 未能分配的数量（> 0 表示库存不足，抛异常回滚）
      */
-    private int allocateFefo(OutboundOrderItem item, int qty) {
-        // 只取有可用量的批次
+    private int allocateFefo(OutboundOrderItem item, int qty, Long orgId) {
+        // 只取有可用量的批次（按组织隔离）
         List<Inventory> batches = inventoryMapper.selectList(Wrappers.<Inventory>lambdaQuery()
                 .eq(Inventory::getSkuId, item.getSkuId())
+                .eq(orgId != null, Inventory::getOrgId, orgId)
                 .apply("qty - locked_qty > 0"));
 
         // ===== FEFO 分配计划（纯逻辑，可单测） =====
@@ -168,7 +169,7 @@ public class OutboundService {
      * 复核发货：WAIT_REVIEW -> SHIPPED，扣减库存（qty 与 lockedQty 同减）
      */
     @Transactional
-    public void ship(Long outboundId) {
+    public void ship(Long outboundId, Long orgId) {
         OutboundOrder order = orderMapper.selectById(outboundId);
         if (order == null) {
             throw new BizException("出库单不存在");
@@ -194,6 +195,7 @@ public class OutboundService {
                     Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                             .eq(Inventory::getSkuId, item.getSkuId())
                             .eq(Inventory::getBatchNo, a.getBatchNo())
+                            .eq(orgId != null, Inventory::getOrgId, orgId)
                             .eq(a.getLocationId() != null, Inventory::getLocationId, a.getLocationId()));
                     if (inv == null || inv.getQty() < a.getQty()) {
                         throw new BizException("发货异常：批次库存不足, batchNo=" + a.getBatchNo());
@@ -204,7 +206,7 @@ public class OutboundService {
                     inventoryMapper.updateById(inv);
 
                     inboundService.writeLog(item.getSkuId(), a.getBatchNo(), a.getLocationId(),
-                            "OUT", a.getQty(), order.getOutboundNo(), "复核发货出库");
+                            "OUT", a.getQty(), order.getOutboundNo(), "复核发货出库", orgId);
                 }
             } finally {
                 lockUtil.unlock(lockKey, token);
