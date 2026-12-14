@@ -17,6 +17,7 @@
 ├── sql/schema.sql           # 基础建表脚本 + 初始化数据
 ├── sql/multi-tenant-migration.sql   # 多租户（组织/仓库）迁移脚本
 ├── sql/supplier-multi-tenant.sql    # 供应商多对多改造脚本
+├── sql/security-hardening.sql       # 安全加固迁移脚本（出入库/报损/盘点 org_id + 采购单职责分离字段）
 ├── sql/test-data-10-cases.sql       # 10 个业务场景测试数据
 ├── research.md              # RePPIT 调研文档（出库 FEFO 核心功能）
 ├── proposal.md              # RePPIT 方案文档（V1.1，含缺陷修订）
@@ -55,7 +56,7 @@
             └─ 库存 inventory（通过库位归属仓库）
 ```
 
-- **隔离机制**：登录时把 `orgId` 写入 JWT；各微服务通过 `TenantContext.getOrgId(authorization)` 从 token 解出 orgId，SQL 自动拼接 `org_id = ?` 过滤。
+- **隔离机制**：登录时把 `orgId` 写入 JWT；各微服务通过 `TenantContext.getOrgId(authorization)` 从 token 验签后解出 orgId（`common` 的 `JwtTokenVerifier` 统一做签名 + 过期校验），SQL 自动拼接 `org_id = ?` 过滤，单据操作（审批/下单/拣货/发货/报损/盘点）额外做归属校验防 IDOR。
 - **权限模型**：普通用户严格按 org 隔离；`admin`（`org_id` 为空）是平台超管，可查看全部数据。
 - **角色类型**（`sys_user.user_type`）：`ADMIN`（超管）/ `OWNER`（老板）/ `STAFF`（员工）/ `SUPPLIER`（供应商）。
 
@@ -105,9 +106,10 @@ stop.bat     # 一键停止全部服务
 ```bash
 # 1. 初始化数据库（务必指定 utf8mb4，否则中文注释乱码）
 mysql -uroot --default-character-set=utf8mb4 -p < sql/schema.sql
-# 1.1 依次执行增量迁移脚本（多租户 + 供应商多对多）
+# 1.1 依次执行增量迁移脚本（多租户 + 供应商多对多 + 安全加固）
 mysql -uroot --default-character-set=utf8mb4 -p < sql/multi-tenant-migration.sql
 mysql -uroot --default-character-set=utf8mb4 -p < sql/supplier-multi-tenant.sql
+mysql -uroot --default-character-set=utf8mb4 -p < sql/security-hardening.sql
 # 1.2 （可选）插入 10 个业务场景测试数据
 mysql -uroot --default-character-set=utf8mb4 -p < sql/test-data-10-cases.sql
 
@@ -125,7 +127,7 @@ cd frontend/web-supplier && npm install && npm run dev  # http://localhost:5174
 cd frontend/web-pda && npm install && npm run dev       # http://localhost:5175
 ```
 
-默认管理员：`admin / admin123`（密码已 BCrypt 加密存储，见 schema.sql 初始化数据）。
+默认管理员：`admin / admin123`（密码已 BCrypt 加密存储，见 schema.sql 初始化数据）。**该口令为公开的初始化默认值，属弱口令，首次登录后务必立即修改；生产/演示环境严禁保留默认口令。**
 
 ## 四、API 路径约定
 
@@ -147,9 +149,15 @@ cd frontend/web-pda && npm install && npm run dev       # http://localhost:5175
 ## 五、安全与健壮性（已落地）
 
 - **密码加密**：登录与新增用户均走 `PasswordUtil`（BCrypt），数据库不存明文；
-- **JWT 密钥环境变量化**：`JwtConfig` 从 `MINICHAIN_JWT_SECRET` 读取，本地仅占位默认值，生产必须注入；
+- **JWT 验签**：`common` 的 `JwtTokenVerifier` 统一做签名 + 过期校验，网关与各业务服务共用；密钥从 `MINICHAIN_JWT_SECRET` 环境变量读取，本地仅占位默认值，生产必须注入；
+- **网关完整鉴权**：`AuthGlobalFilter` 对非白名单路径做完整 JWT 验签，白名单精确匹配（防前缀误放行）；
+- **租户隔离 + 防 IDOR**：业务查询按 `orgId` 过滤，单据操作（采购审批/下单、出入库、报损、盘点）做归属校验，防跨组织操作；
+- **职责分离**：采购单记录提交人/审批人（`creator_id`/`approver_id`），审批人从 token 取且不得与提交人相同；
+- **数据库密码环境变量化**：各服务 `application.yml` 改用 `${DB_PASSWORD:...}` 占位，SQL 日志受 `${SQL_LOG}` 控制（生产可关闭）；
 - **权限校验**：`PermissionAspect` 支持超级管理员 `*` 通配放行、`xxx:*` 前缀匹配，401/403 语义区分；
 - **消费幂等**：`consume_record` 表 + `message_id` 唯一索引，`ConsumeRecordService.tryConsume` 先占位后处理，防重复消费。
+
+> 生产部署前务必：① 轮换数据库密码并注入 `DB_PASSWORD`；② 注入随机 `MINICHAIN_JWT_SECRET`（≥32 字节）；③ 用 `git filter-repo`/BFG 清理 git 历史中的默认密码；④ 下游服务仅监听内网地址，杜绝绕过网关直连。
 
 ## 六、预留扩展点（TODO）
 
@@ -160,4 +168,4 @@ cd frontend/web-pda && npm install && npm run dev       # http://localhost:5175
 - **登录防护**：登录接口可加图形验证码与防暴力破解限流；
 - **跨服务聚合**：report 服务目前直查业务库（骨架简化），正式应走数据聚合服务或各服务 API。
 
-> 本工程为课程作业项目，已完成核心业务逻辑（状态机、分布式锁、FEFO、库位分配、本地消息表）与多租户/供应商关系模型的实现，并经过全量编译与接口联调验证。安全与健壮性基础项（密码加密、JWT 环境变量、权限校验、消费幂等）已补齐，适合评阅与后续开发使用。
+> 本工程为课程作业项目，已完成核心业务逻辑（状态机、分布式锁、FEFO、库位分配、本地消息表）与多租户/供应商关系模型的实现，并经过全量编译与接口联调验证。安全加固已落地：JWT 完整验签（网关 + common 下沉）、租户隔离与单据 IDOR 修复、职责分离、数据库密码环境变量化，适合评阅与后续开发使用。

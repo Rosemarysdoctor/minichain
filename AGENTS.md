@@ -2,6 +2,8 @@
 
 > 本文件写给在仓库里工作的 AI 代理（CodeBuddy、Claude Code、Cursor 等）。
 > 目标：让代理无需询问，仅凭本文件 + README 就能正确理解、构建、测试和修改本仓库。
+>
+> **规约层级**：本文件是全局规约；各模块另有独立的 `AGENTS.md`（见 `minichain-*/AGENTS.md` 与 `frontend/*/AGENTS.md`）；CodeBuddy 按需加载的规则在 `.codebuddy/rules/`（project/backend/frontend/database）；**评审/工程规范在 `review/`**（code/security/architecture/checklist/scoring-rubric，按需加载）。改具体模块前，先读对应模块的 AGENTS.md；评审或提交前，按需读 `review/` 对应规范。
 
 ## 项目是什么
 
@@ -25,8 +27,8 @@
 
 | 模块 | 端口 | 职责 |
 | --- | --- | --- |
-| minichain-common | — | 统一返回、异常、5 类单据状态机、TenantContext（多租户） |
-| minichain-gateway | 8080 | 静态路由 + 鉴权过滤器 |
+| minichain-common | — | 统一返回、异常、5 类单据状态机、TenantContext（多租户）、JwtTokenVerifier（JWT 验签） |
+| minichain-gateway | 8080 | 静态路由 + 鉴权过滤器（完整 JWT 验签） |
 | minichain-user | 8101 | JWT 登录、RBAC、老板/供应商自助注册 |
 | minichain-product | 8102 | 类目树、SKU（按组织隔离） |
 | minichain-purchase | 8103 | 采购状态机、供应商绑定关系、对账、本地消息表 + MQ 防丢单 |
@@ -72,7 +74,7 @@ cd frontend/web-admin && npm install && npm run dev
 - **分布式锁防超卖**：`minichain-inventory` 的 `DistributedLockUtil`（SETNX + Lua）
 - **FEFO 出库**：`FefoPlanner`（纯逻辑，可单测）+ `OutboundService`
 - **智能库位**：`LocationAllocator` 接口 + `RuleBasedLocationAllocator`（策略模式）
-- **多租户隔离**：`minichain-common/.../TenantContext.java`（纯 JDK 解析 JWT payload 拿 orgId/supplierId，不依赖 jackson/jjwt）。所有按租户/供应商隔离的查询，都要在 Controller 里 `TenantContext.getOrgId(authorization)` 取值后传给 mapper，SQL 拼 `org_id = ?` 或 `supplier_id = ?`
+- **多租户隔离**：`minichain-common/.../TenantContext.java` + `JwtTokenVerifier.java`。**重要（V1.3 安全加固后）**：`TenantContext` 已改为先通过 `JwtTokenVerifier` 验签（签名 + 过期）再读 claims，不再裸读 Base64 payload。密钥统一从环境变量 `MINICHAIN_JWT_SECRET` 读取。所有按租户/供应商隔离的查询与单据操作，都要在 Controller 里 `TenantContext.getOrgId(authorization)` 取值后传给 mapper/service 做过滤与归属校验（orgId 为 null = 平台超管看全部）；**单据操作（审批/下单/拣货/发货/报损/盘点）必须校验归属，防 IDOR**
 - **供应商多对多**：`supplier` 表 + `org_supplier` 中间表；`SupplierRelationController` 负责老板绑定/解绑
 
 ## 已知坑（务必先读，避免重复踩）
@@ -86,24 +88,31 @@ cd frontend/web-admin && npm install && npm run dev
 7. **启动 java 服务必须用「前台命令 + run_in_background」**：Windows 下用 `java -jar xxx.jar &` 会把进程随 shell 终止带走；正确做法是直接 `java -jar xxx.jar` 交给后台任务管理器运行。
 8. **前端 vite 代理是直连微服务**（不走 8080 网关），rewrite 规则去掉 `/api/{service}` 前缀。改前端请求路径时，注意 Controller 的 `@RequestMapping` 前缀 + 方法路径要和 rewrite 后的结果对齐。
 9. **编译 jar 前先停掉对应服务进程**：正在运行的 java 进程会锁住 target 下的 jar，导致 `mvn package` 报文件被占用。
+10. **JWT 验签已下沉到 common**：网关和业务服务统一用 `JwtTokenVerifier` / `TenantContext` 验签，密钥读 `MINICHAIN_JWT_SECRET`。**不要再写裸 Base64 解码 payload 的代码**，也不要在各服务重复造 JWT 解析轮子。
+11. **单据操作必须带归属校验**：采购单（submit/approve/placeOrder/arrive/cancel）、出库（pick/ship）、报损（approve/process）、盘点（submit/review）都已在 service/controller 里做 `orgId` 归属校验。新增单据操作接口时，务必沿用 `mustGetOwned` / `checkOwnership` 模式，否则会重新引入 IDOR。
+12. **创建接口用 DTO 白名单**：`PurchaseOrderController.create`、`OutboundController.create` 已改为专用 DTO 白名单赋值，orgId/status 由服务端决定。**禁止再用 `ObjectMapper().convertValue` 把请求 Map 直接转实体**（可注入敏感字段）。
+13. **DB 密码 / JWT 密钥走环境变量**：各服务 `application.yml` 的 datasource 已改为 `${DB_PASSWORD:...}` 占位，SQL 日志用 `${SQL_LOG:...}` 控制。生产部署必须注入 `DB_PASSWORD`、`MINICHAIN_JWT_SECRET`，并轮换历史泄露的默认密码。
 
 ## 数据库表（26 张基础表 + 多租户扩展）
 
 - 基础 26 张表见 `sql/schema.sql`。
 - 多租户扩展表：`org`（组织）、`warehouse`（仓库）、`supplier`（供应商）、`org_supplier`（组织-供应商多对多）。
 - 加字段：`sku.org_id`、`inventory.org_id`、`inventory_log.org_id`、`purchase_order.org_id`、`warehouse_location.warehouse_id`、`sys_user.user_type`、`sys_user.supplier_id`。
-- 迁移脚本：`sql/multi-tenant-migration.sql`、`sql/supplier-multi-tenant.sql`。
+- 安全加固加字段（V1.3）：`outbound_order.org_id`、`inbound_receipt.org_id`、`loss_report.org_id`、`stocktake_order.org_id`、`purchase_order.creator_id`、`purchase_order.approver_id`。
+- 迁移脚本：`sql/multi-tenant-migration.sql`、`sql/supplier-multi-tenant.sql`、`sql/security-hardening.sql`。
 
 ## 安全约束（改认证/权限相关代码前必读）
 
 - 密码：只经 `PasswordUtil`（BCrypt），禁止明文比对或落库
-- JWT 密钥：从环境变量 `MINICHAIN_JWT_SECRET` 读，禁止硬编码
+- JWT 密钥：从环境变量 `MINICHAIN_JWT_SECRET` 读，禁止硬编码；验签统一走 `common` 的 `JwtTokenVerifier`（签名 + 过期校验）
 - 权限：`@RequiresPermission` + `PermissionAspect`，超级管理员 `*` 通配
+- 租户隔离：所有业务查询与单据操作按 `orgId` 过滤 + 归属校验（orgId=null 为平台超管）；单据操作防 IDOR
+- 职责分离：采购单提交人 ≠ 审批人（`creator_id` / `approver_id`），审批人身份从 token 取而非请求体
 - 消费幂等：`consume_record` 表 + `message_id` 唯一索引
 
 ## 目录与产物约定
 
-- `sql/`：数据库脚本（`schema.sql` 基础 26 表 + `multi-tenant-migration.sql` + `supplier-multi-tenant.sql` + `test-data-10-cases.sql`）
+- `sql/`：数据库脚本（`schema.sql` 基础 26 表 + `multi-tenant-migration.sql` + `supplier-multi-tenant.sql` + `security-hardening.sql` + `test-data-10-cases.sql`）
 - `scripts/`：Linux/macOS 一键构建/启动脚本（`build.sh`、`start-backend.sh`）
 - 根目录 `start.bat` / `stop.bat`：Windows 一键启动/停止脚本（GBK 编码，改中文提示时注意别破坏编码）
 - `frontend/`：三端前端，各自独立 package.json

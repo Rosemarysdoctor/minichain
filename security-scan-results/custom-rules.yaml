@@ -1,0 +1,75 @@
+rules:
+  # 1. convertValue 直转实体（字段注入风险，审计 #14）
+  - id: minichain.convertValue-mass-assignment
+    patterns:
+      - pattern-either:
+          - pattern: $OBJ.convertValue($SRC, $CLASS.class)
+          - pattern: $MAPPER.convertValue($SRC, $CLASS.class)
+    message: >-
+      使用 ObjectMapper.convertValue 将请求体直接转换为实体，客户端可能注入 orgId/status 等敏感字段。
+      应改用专用 DTO 白名单赋值。
+    languages: [java]
+    severity: WARNING
+
+  # 2. 直接 setStatus 绕过状态机（审计 #7）
+  - id: minichain.direct-status-set
+    patterns:
+      - pattern-either:
+          - pattern: $OBJ.setStatus(...)
+          - pattern: $OBJ.setOrderStatus(...)
+    message: >-
+      直接设置单据状态字段可能绕过 StateMachines 状态机校验，应通过状态机合法迁移方法流转。
+    languages: [java]
+    severity: WARNING
+
+  # 3. 明文密码/密钥字段硬编码（审计 #3/#4）
+  - id: minichain.hardcoded-credential
+    patterns:
+      - pattern: |
+          private static final String $VAR = $VALUE;
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: (?i)(password|secret|pwd|passwd|key|token)
+    message: >-
+      疑似硬编码密码/密钥常量，应从环境变量或配置中心注入。
+    languages: [java]
+    severity: ERROR
+
+  # 4. SQL 字符串拼接（审计 SQL 注入面）
+  - id: minichain.sql-string-concat
+    patterns:
+      - pattern-either:
+          - pattern: $DB.execute("..." + $VAR + "...")
+          - pattern: $DB.query("..." + $VAR + "...")
+          - pattern: $MAPPER.selectBySql("..." + $VAR + "...")
+    message: >-
+      疑似 SQL 字符串拼接，存在 SQL 注入风险，应使用 MyBatis-Plus 参数化查询。
+    languages: [java]
+    severity: ERROR
+
+  # 5. 日志输出敏感字段
+  - id: minichain.sensitive-logging
+    patterns:
+      - pattern-either:
+          - pattern: log.info($FMT, $PWD)
+          - pattern: log.debug($FMT, $PWD)
+          - pattern: $LOG.info($FMT, $PWD)
+      - metavariable-regex:
+          metavariable: $PWD
+          regex: (?i)(password|secret|token|credential)
+    message: >-
+      疑似将敏感字段（密码/密钥/token）写入日志。
+    languages: [java]
+    severity: WARNING
+
+  # 6. 出库/入库/报损操作无归属校验（审计 #6/#9，检查 controller 是否调用 checkOwnership）
+  - id: minichain.missing-ownership-check
+    patterns:
+      - pattern: $SERVICE.$METHOD($ID)
+    metavariable-regex:
+      metavariable: $METHOD
+      regex: (?i)(approve|placeOrder|submit|cancel|ship|pick|process)
+    message: >-
+      单据敏感操作（审批/下单/拣货/发货/报损）应确认先做 orgId 归属校验，防 IDOR。
+    languages: [java]
+    severity: INFO
