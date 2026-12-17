@@ -134,7 +134,7 @@ class StockAlertServiceTest {
         page.setTotal(0);
         when(alertRecordMapper.selectPage(any(Page.class), any())).thenReturn(page);
 
-        assertEquals(0, service.pageAlerts(1, 10, "LOW_STOCK").getTotal());
+        assertEquals(0, service.pageAlerts(1, 10, "LOW_STOCK", null).getTotal());
         verify(alertRecordMapper).selectPage(any(Page.class), any());
     }
 }

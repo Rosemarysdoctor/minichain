@@ -63,7 +63,7 @@ class InboundServiceTest {
         receipt.setReceiptNo("RN001");
         receipt.setStatus("WAIT_RECEIVE");
         when(receiptMapper.selectById(1L)).thenReturn(receipt);
-        when(locationAllocator.recommend(null, 10L, 5)).thenReturn(location(7L));
+        when(locationAllocator.recommend(null, 10L, 5, 1L)).thenReturn(location(7L));
         when(inventoryMapper.selectOne(any())).thenReturn(null);
 
         InboundReceipt result = service.scanInbound(1L, 10L, "B1", LocalDate.now().plusDays(90), 5, 1L);
@@ -92,7 +92,7 @@ class InboundServiceTest {
         receipt.setStatus("RECEIVING");
         receipt.setReceiptNo("RN001");
         when(receiptMapper.selectById(1L)).thenReturn(receipt);
-        when(locationAllocator.recommend(null, 10L, 3)).thenReturn(location(7L));
+        when(locationAllocator.recommend(null, 10L, 3, 1L)).thenReturn(location(7L));
         Inventory inv = new Inventory();
         inv.setQty(10);
         inv.setLockedQty(0);
@@ -121,7 +121,7 @@ class InboundServiceTest {
         InboundReceipt ok = new InboundReceipt();
         ok.setStatus("WAIT_RECEIVE");
         when(receiptMapper.selectById(1L)).thenReturn(ok);
-        when(locationAllocator.recommend(null, 10L, 1)).thenReturn(null);
+        when(locationAllocator.recommend(null, 10L, 1, 1L)).thenReturn(null);
         assertThrows(BizException.class, () -> service.scanInbound(1L, 10L, "B1", null, 1, 1L));
 
         when(lockUtil.lock(anyString(), any(Duration.class), any(Duration.class))).thenReturn(null);
@@ -136,7 +136,7 @@ class InboundServiceTest {
 
         service.directInbound(10L, "B1", "A-01-01", 2, 1L);
 
-        verify(locationAllocator, never()).recommend(any(), any(), anyInt());
+        verify(locationAllocator, never()).recommend(any(), any(), anyInt(), any());
         verify(inventoryMapper).insert(any(Inventory.class));
         verify(logMapper).insert(argThat((InventoryLog l) -> "IN".equals(l.getOpType())
                 && l.getBizNo().startsWith("DIRECT-")));
@@ -146,12 +146,12 @@ class InboundServiceTest {
     @DisplayName("directInbound 未指定/找不到库位：退化为智能推荐")
     void directInboundFallbackRecommend() {
         when(locationMapper.selectOne(any())).thenReturn(null); // 编码找不到
-        when(locationAllocator.recommend(null, 10L, 2)).thenReturn(location(8L));
+        when(locationAllocator.recommend(null, 10L, 2, 1L)).thenReturn(location(8L));
         when(inventoryMapper.selectOne(any())).thenReturn(null);
 
         service.directInbound(10L, "B1", "BAD-CODE", 2, 1L);
 
-        verify(locationAllocator).recommend(null, 10L, 2);
+        verify(locationAllocator).recommend(null, 10L, 2, 1L);
         verify(inventoryMapper).insert(argThat((Inventory i) -> i.getLocationId().equals(8L)));
     }
 
@@ -160,11 +160,11 @@ class InboundServiceTest {
     void directInboundErrors() {
         assertThrows(BizException.class, () -> service.directInbound(10L, "B1", null, -1, 1L));
 
-        when(locationAllocator.recommend(any(), any(), anyInt())).thenReturn(null);
+        when(locationAllocator.recommend(any(), any(), anyInt(), any())).thenReturn(null);
         assertThrows(BizException.class, () -> service.directInbound(10L, "B1", null, 1, 1L));
 
         when(lockUtil.lock(anyString(), any(Duration.class), any(Duration.class))).thenReturn(null);
-        when(locationAllocator.recommend(any(), any(), anyInt())).thenReturn(location(7L));
+        when(locationAllocator.recommend(any(), any(), anyInt(), any())).thenReturn(location(7L));
         assertThrows(BizException.class, () -> service.directInbound(10L, "B1", null, 1, 1L));
     }
 }

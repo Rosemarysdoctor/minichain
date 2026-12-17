@@ -10,6 +10,9 @@ globs: "sql/**/*.sql"
 - `sql/multi-tenant-migration.sql`：多租户（org/warehouse + org_id 字段）
 - `sql/supplier-multi-tenant.sql`：供应商多对多（supplier/org_supplier + user_type）
 - `sql/security-hardening.sql`：安全加固（单据 org_id + 采购单职责分离字段）
+- `sql/location-org-isolation.sql`：库位表补 org_id 租户隔离
+- `sql/alert-org-isolation.sql`：库存预警表补 org_id 租户隔离
+- `sql/backfill-received-inventory.sql`：历史已收货数据补录库存
 - `sql/test-data-10-cases.sql`：10 个业务场景测试数据
 
 ## 关键约束

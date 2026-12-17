@@ -50,7 +50,7 @@ class RuleBasedLocationAllocatorTest {
                 loc(3L, "A", 100, 70)));
         when(inventoryLogMapper.selectLocationUsedQty()).thenReturn(List.of());
 
-        WarehouseLocation result = allocator.recommend(null, 10L, 5);
+        WarehouseLocation result = allocator.recommend(null, 10L, 5, null);
 
         assertNotNull(result);
         assertEquals(2L, result.getId());
@@ -65,7 +65,7 @@ class RuleBasedLocationAllocatorTest {
         when(inventoryLogMapper.selectLocationUsedQty()).thenReturn(List.of(
                 Map.of("locationId", 1L, "usedQty", 98)));
 
-        WarehouseLocation result = allocator.recommend(null, 10L, 5);
+        WarehouseLocation result = allocator.recommend(null, 10L, 5, null);
 
         assertEquals(2L, result.getId());
     }
@@ -77,8 +77,8 @@ class RuleBasedLocationAllocatorTest {
         when(inventoryLogMapper.selectLocationUsedQty()).thenReturn(List.of(
                 Map.of("locationId", 1L, "usedQty", 10)));
 
-        assertNull(allocator.recommend(null, 10L, 5));
-        assertTrue(allocator.recommendList(null, 10L, 5).isEmpty());
+        assertNull(allocator.recommend(null, 10L, 5, null));
+        assertTrue(allocator.recommendList(null, 10L, 5, null).isEmpty());
     }
 
     @Test
@@ -90,7 +90,7 @@ class RuleBasedLocationAllocatorTest {
                 loc(3L, "A", 100, 60)));
         when(inventoryLogMapper.selectLocationUsedQty()).thenReturn(List.of());
 
-        List<WarehouseLocation> list = allocator.recommendList(null, 10L, 1);
+        List<WarehouseLocation> list = allocator.recommendList(null, 10L, 1, null);
 
         assertEquals(3, list.size());
         assertEquals(2L, list.get(0).getId());
@@ -104,7 +104,7 @@ class RuleBasedLocationAllocatorTest {
         when(locationMapper.selectList(any())).thenReturn(List.of(loc(1L, "A", 100, 50)));
         when(inventoryLogMapper.selectLocationUsedQty()).thenReturn(List.of());
 
-        WarehouseLocation result = allocator.recommend(null, 10L, 100);
+        WarehouseLocation result = allocator.recommend(null, 10L, 100, null);
 
         assertEquals(1L, result.getId());
     }

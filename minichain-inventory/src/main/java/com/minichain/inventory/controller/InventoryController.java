@@ -32,10 +32,11 @@ public class InventoryController {
                                                         @RequestParam(defaultValue = "10") long size,
                                                         @RequestParam(required = false) Long skuId,
                                                         @RequestParam(required = false) String batchNo,
+                                                        @RequestParam(required = false) String locationCode,
                                                         HttpServletRequest request) {
         Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
         Page<Map<String, Object>> p = new Page<>(page, size);
-        List<Map<String, Object>> records = inventoryMapper.selectInventoryView(p, orgId, skuId, batchNo);
+        List<Map<String, Object>> records = inventoryMapper.selectInventoryView(p, orgId, skuId, batchNo, locationCode);
         return Result.ok(PageResult.of(p.getTotal(), records));
     }
 }

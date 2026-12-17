@@ -90,8 +90,8 @@ async function handleLogin() {
     // POST /api/user/login
     const res = await request.post('/user/login', form)
     const data = res.data || {}
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('userInfo', JSON.stringify(data))
+    sessionStorage.setItem('token', data.token)
+    sessionStorage.setItem('userInfo', JSON.stringify(data))
     ElMessage.success('登录成功')
     router.push('/inbound-apply')
   } finally {
@@ -106,8 +106,8 @@ async function handleRegister() {
     // POST /api/user/supplier/register -> 微服务 /supplier/register
     const res = await request.post('/user/supplier/register', regForm)
     const data = res.data || {}
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('userInfo', JSON.stringify(data))
+    sessionStorage.setItem('token', data.token)
+    sessionStorage.setItem('userInfo', JSON.stringify(data))
     ElMessage.success('注册成功，已自动登录')
     registerVisible.value = false
     router.push('/inbound-apply')

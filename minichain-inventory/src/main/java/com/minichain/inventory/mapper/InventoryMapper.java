@@ -25,11 +25,13 @@ public interface InventoryMapper extends BaseMapper<Inventory> {
             "<if test='orgId != null'> AND i.org_id = #{orgId}</if>" +
             "<if test='skuId != null'> AND i.sku_id = #{skuId}</if>" +
             "<if test='batchNo != null and batchNo != \"\"'> AND i.batch_no = #{batchNo}</if>" +
+            "<if test='locationCode != null and locationCode != \"\"'> AND wl.location_code = #{locationCode}</if>" +
             "</where>" +
             "ORDER BY i.expiry_date ASC" +
             "</script>")
     List<Map<String, Object>> selectInventoryView(Page<?> page,
                                                   @Param("orgId") Long orgId,
                                                   @Param("skuId") Long skuId,
-                                                  @Param("batchNo") String batchNo);
+                                                  @Param("batchNo") String batchNo,
+                                                  @Param("locationCode") String locationCode);
 }

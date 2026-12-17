@@ -13,10 +13,12 @@
 | `controller/PurchaseOrderController.java` | 采购单创建/提交/审批/下单/到货/取消/分页 |
 | `controller/SupplierController.java` | 供应商列表、入库申请、对账（按 supplierId 隔离） |
 | `controller/SupplierRelationController.java` | 老板绑定/解绑供应商（org_supplier 多对多） |
+| `controller/InboundController.java` | 商户端入库单管理：待收货列表、确认收货（推进采购单 + 真正写入库存/流水） |
 | `service/PurchaseOrderService.java` | 采购状态机 + 到货生成入库单 + 本地消息 |
 | `service/FlowableApprovalService.java` | 审批流骨架（预留） |
 | `service/LocalMessageService.java` | 本地消息表（先落库后发送） |
 | `service/ConsumeRecordService.java` | 消费幂等 |
+| `service/InventorySyncService.java` | 库存同步（跨服务直查同库，写 inventory + inventory_log） |
 | `task/LocalMessageCompensation.java` | 30s 补偿重发 |
 | `consumer/InventoryMessageConsumer.java` | MQ 消费 |
 

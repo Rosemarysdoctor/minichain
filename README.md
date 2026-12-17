@@ -12,12 +12,15 @@
 ├── minichain-user/          # 用户服务（8101）：JWT 登录、RBAC、老板/供应商自助注册
 ├── minichain-product/       # 商品服务（8102）：类目树、SKU（批次/效期/一品多码、按组织隔离）
 ├── minichain-purchase/      # 采购服务（8103）：状态机、审批、供应商绑定关系、对账、本地消息表 + MQ 防丢单
-├── minichain-inventory/     # 库存服务（8104，WMS 核心）：入库、库存流水、仓库/库位、FEFO 出库、盘点、报损、预警
-├── minichain-report/        # 报表服务（8105）：周转率、出入库趋势、大屏汇总、供货统计
+├── minichain-inventory/     # 库存服务（8104，WMS 核心）：入库、库存流水、仓库/库位、FEFO 出库、商户端出库管理、盘点、报损、预警
+├── minichain-report/        # 报表服务（8105）：周转率、出入库趋势、大屏汇总（按组织隔离）、供货统计
 ├── sql/schema.sql           # 基础建表脚本 + 初始化数据
 ├── sql/multi-tenant-migration.sql   # 多租户（组织/仓库）迁移脚本
 ├── sql/supplier-multi-tenant.sql    # 供应商多对多改造脚本
 ├── sql/security-hardening.sql       # 安全加固迁移脚本（出入库/报损/盘点 org_id + 采购单职责分离字段）
+├── sql/location-org-isolation.sql   # 库位表补 org_id 租户隔离（修复库位推荐跨组织越权）
+├── sql/alert-org-isolation.sql      # 库存预警表补 org_id 租户隔离
+├── sql/backfill-received-inventory.sql # 历史已收货数据补录库存（修复确认收货不增库存断层）
 ├── sql/test-data-10-cases.sql       # 10 个业务场景测试数据
 ├── research.md              # RePPIT 调研文档（出库 FEFO 核心功能）
 ├── proposal.md              # RePPIT 方案文档（V1.1，含缺陷修订）
@@ -106,10 +109,12 @@ stop.bat     # 一键停止全部服务
 ```bash
 # 1. 初始化数据库（务必指定 utf8mb4，否则中文注释乱码）
 mysql -uroot --default-character-set=utf8mb4 -p < sql/schema.sql
-# 1.1 依次执行增量迁移脚本（多租户 + 供应商多对多 + 安全加固）
+# 1.1 依次执行增量迁移脚本（多租户 + 供应商多对多 + 安全加固 + 租户隔离补齐）
 mysql -uroot --default-character-set=utf8mb4 -p < sql/multi-tenant-migration.sql
 mysql -uroot --default-character-set=utf8mb4 -p < sql/supplier-multi-tenant.sql
 mysql -uroot --default-character-set=utf8mb4 -p < sql/security-hardening.sql
+mysql -uroot --default-character-set=utf8mb4 -p < sql/location-org-isolation.sql
+mysql -uroot --default-character-set=utf8mb4 -p < sql/alert-org-isolation.sql
 # 1.2 （可选）插入 10 个业务场景测试数据
 mysql -uroot --default-character-set=utf8mb4 -p < sql/test-data-10-cases.sql
 
@@ -141,10 +146,21 @@ cd frontend/web-pda && npm install && npm run dev       # http://localhost:5175
 | `POST /user/supplier/register` | user | 供应商自助注册（建供应商 + 账号） |
 | `GET /inventory/log/page` | inventory | 库存流水台账（SKU/类型/单号/时间筛选） |
 | `GET /warehouse/list` 等 | inventory | 仓库 CRUD + 库位管理 |
+| `DELETE /warehouse/locations/{id}` | inventory | 删除库位（校验库位下无库存） |
+| `PUT /warehouse/locations/{id}/status` | inventory | 停用/启用库位 |
+| `GET /location/recommend` | inventory | 库位智能推荐（按组织隔离） |
+| `GET /location/alerts` | inventory | 库存预警查询（低库存/临期/呆滞，富字段视图） |
+| `POST /location/alerts/{id}/handle` | inventory | 处理预警（标记已处理） |
+| `POST /outbound/create` | inventory | 创建出库单 |
+| `GET /outbound/page` | inventory | 出库单分页列表（商户端出库管理） |
+| `POST /outbound/{id}/pick` | inventory | 扫码拣货（FEFO 分配 + 锁定库存） |
+| `POST /outbound/{id}/ship` | inventory | 复核发货（扣减库存） |
+| `POST /inbound/{id}/confirm` | purchase | 商户确认收货（推进采购单 + 真正写入库存/流水） |
 | `GET /supplier/list` | purchase | 供应商列表（真实 supplier 表） |
 | `GET /supplier/relation/list` 等 | purchase | 老板绑定/解绑供应商 |
 | `GET /statement/page` | purchase | 供应商对账单（按 supplierId 隔离） |
 | `GET /supply-stats` | report | 供货统计（按 supplierId 隔离） |
+| `GET /dashboard` | report | 数据大屏汇总（按组织隔离） |
 
 ## 五、安全与健壮性（已落地）
 

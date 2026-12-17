@@ -54,12 +54,26 @@
         <el-button type="success" size="small" @click="openLocCreate">新增库位</el-button>
       </div>
       <el-table v-loading="locLoading" :data="locations" border stripe size="small">
-        <el-table-column prop="locationCode" label="库位编码" width="140" />
-        <el-table-column prop="zone" label="存储区" width="120" />
-        <el-table-column prop="aisle" label="巷道" width="80" align="center" />
-        <el-table-column prop="shelf" label="货架" width="80" align="center" />
-        <el-table-column prop="position" label="位" width="70" align="center" />
-        <el-table-column prop="capacity" label="容量" width="90" align="right" />
+        <el-table-column prop="locationCode" label="库位编码" width="130" />
+        <el-table-column prop="zone" label="存储区" width="110" />
+        <el-table-column prop="aisle" label="巷道" width="70" align="center" />
+        <el-table-column prop="shelf" label="货架" width="70" align="center" />
+        <el-table-column prop="position" label="位" width="60" align="center" />
+        <el-table-column prop="capacity" label="容量" width="80" align="right" />
+        <el-table-column prop="heatScore" label="热度分" width="80" align="right" />
+        <el-table-column label="状态" width="80" align="center">
+          <template #default="{ row }">
+            <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? '启用' : '停用' }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="150" align="center">
+          <template #default="{ row }">
+            <el-button link :type="row.status === 1 ? 'warning' : 'success'" @click="toggleLoc(row)">
+              {{ row.status === 1 ? '停用' : '启用' }}
+            </el-button>
+            <el-button link type="danger" @click="deleteLoc(row)">删除</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </el-dialog>
 
@@ -205,6 +219,23 @@ async function handleLocSave() {
   } finally {
     saving.value = false
   }
+}
+
+// 停用 / 启用库位
+async function toggleLoc(row) {
+  const action = row.status === 1 ? '停用' : '启用'
+  await ElMessageBox.confirm(`确认${action}库位「${row.locationCode}」？`, '提示', { type: 'warning' })
+  await request.put(`/inventory/warehouse/locations/${row.id}/status`, null, { params: { status: row.status === 1 ? 0 : 1 } })
+  ElMessage.success(`已${action}`)
+  openLocations(currentWh.value)
+}
+
+// 删除库位
+async function deleteLoc(row) {
+  await ElMessageBox.confirm(`确认删除库位「${row.locationCode}」？库位下需无库存`, '提示', { type: 'warning' })
+  await request.delete(`/inventory/warehouse/locations/${row.id}`)
+  ElMessage.success('已删除')
+  openLocations(currentWh.value)
 }
 
 onMounted(loadData)

@@ -27,20 +27,21 @@ public class RuleBasedLocationAllocator implements LocationAllocator {
     private final InventoryLogMapper inventoryLogMapper;
 
     @Override
-    public WarehouseLocation recommend(Long categoryId, Long skuId, int qty) {
-        List<WarehouseLocation> list = recommendList(categoryId, skuId, qty);
+    public WarehouseLocation recommend(Long categoryId, Long skuId, int qty, Long orgId) {
+        List<WarehouseLocation> list = recommendList(categoryId, skuId, qty, orgId);
         return list.isEmpty() ? null : list.get(0);
     }
 
     @Override
-    public List<WarehouseLocation> recommendList(Long categoryId, Long skuId, int qty) {
+    public List<WarehouseLocation> recommendList(Long categoryId, Long skuId, int qty, Long orgId) {
         // TODO 品类-库区映射：应从配置/类目表读取，当前返回 null 表示不限制 zone
         String zone = zoneOfCategory(categoryId);
 
-        // 全部可用库位
+        // 按组织隔离的可用库位
         List<WarehouseLocation> locations = locationMapper.selectList(
                 com.baomidou.mybatisplus.core.toolkit.Wrappers.<WarehouseLocation>lambdaQuery()
                         .eq(WarehouseLocation::getStatus, 1)
+                        .eq(orgId != null, WarehouseLocation::getOrgId, orgId)
                         .eq(zone != null, WarehouseLocation::getZone, zone));
 
         // 库位占用统计

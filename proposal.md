@@ -76,9 +76,9 @@ scanPick 仅允许 WAIT_PICK / PICKING 状态进入；ship 仅允许 WAIT_REVIEW
 
 | 接口 | 方法 | 说明 |
 | --- | --- | --- |
-| `/outbounds` | POST | 创建出库单（单号 OB+时间戳+随机码，明细可多 SKU），初始 WAIT_PICK |
-| `/outbounds/{id}/pick` | POST | 扫码拣货：参数 outboundId、skuId、qty；加锁→FEFO 分配→锁定→流转状态 |
-| `/outbounds/{id}/ship` | POST | 复核发货：按 alloc_detail 逐批次扣减，写 OUT 流水，状态 → SHIPPED |
+| `/outbound/create` | POST | 创建出库单（单号 OB+时间戳+随机码，明细可多 SKU），初始 WAIT_PICK |
+| `/outbound/{id}/pick` | POST | 扫码拣货：参数 outboundId、skuId、qty；加锁→FEFO 分配→锁定→流转状态 |
+| `/outbound/{id}/ship` | POST | 复核发货：按 alloc_detail 逐批次扣减，写 OUT 流水，状态 → SHIPPED |
 
 ## 四、数据模型（核心字段）
 
@@ -87,7 +87,7 @@ scanPick 仅允许 WAIT_PICK / PICKING 状态进入；ship 仅允许 WAIT_REVIEW
 | inventory | sku_id, batch_no, expiry_date, location_id, qty, locked_qty | SKU+批次+库位 三维粒度 |
 | outbound_order | outbound_no, status | 状态机 |
 | outbound_order_item | qty(应拣), picked_qty(已拣), batch_no(主批次), **alloc_detail(分配 JSON)** | 跨批次明细 |
-| inventory_log | sku_id, batch_no, type(LOCK/OUT/IN), qty, ref_no | 全程留痕 |
+| inventory_log | sku_id, batch_no, op_type(LOCK/OUT/IN), qty, biz_no | 全程留痕 |
 
 ## 五、类职责划分
 

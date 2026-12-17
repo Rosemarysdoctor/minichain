@@ -20,6 +20,9 @@ public class AlertRecord implements Serializable {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
+    /** 所属组织 ID（多租户隔离） */
+    private Long orgId;
+
     /** 预警类型：LOW_STOCK-低库存 EXPIRING-临期 STAGNANT-呆滞 */
     private String alertType;
 

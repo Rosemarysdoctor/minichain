@@ -17,9 +17,10 @@ public interface LocationAllocator {
      * @param categoryId SKU 类目 ID（用于按品类分区）
      * @param skuId      SKU ID
      * @param qty        入库数量
+     * @param orgId      所属组织 ID（多租户隔离，超管可空）
      * @return 推荐库位，无可用库位返回 null
      */
-    WarehouseLocation recommend(Long categoryId, Long skuId, int qty);
+    WarehouseLocation recommend(Long categoryId, Long skuId, int qty, Long orgId);
 
     /**
      * 为入库商品推荐候选库位列表（按热度降序，供前端展示/选择）
@@ -27,7 +28,8 @@ public interface LocationAllocator {
      * @param categoryId SKU 类目 ID（可空）
      * @param skuId      SKU ID
      * @param qty        入库数量
+     * @param orgId      所属组织 ID（多租户隔离，超管可空）
      * @return 推荐库位列表，无可用库位返回空列表
      */
-    List<WarehouseLocation> recommendList(Long categoryId, Long skuId, int qty);
+    List<WarehouseLocation> recommendList(Long categoryId, Long skuId, int qty, Long orgId);
 }

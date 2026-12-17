@@ -53,7 +53,7 @@ cd frontend/web-admin && npm install && npm run dev
 ## 构建、测试、检查（必须遵守）
 
 - **构建**：`mvn clean install -DskipTests`（首次需配置阿里云镜像，见 README）
-- **跑测试**：`mvn test -pl minichain-inventory`（当前唯一有单元测试的模块：`FefoPlannerTest`）
+- **跑测试**：`mvn test -pl minichain-inventory` 与 `mvn test -pl minichain-purchase`（两个模块各有 60 个单元测试用例，含 FefoPlanner / OutboundService / InboundService / StockAlertService 等）
 - **检查**：后端用 Maven 编译期检查；前端统一用 `npm run lint`（ESLint），格式用 Prettier
 - 提交前至少跑一次构建，保证 `mvn clean install` 通过
 
@@ -99,7 +99,8 @@ cd frontend/web-admin && npm install && npm run dev
 - 多租户扩展表：`org`（组织）、`warehouse`（仓库）、`supplier`（供应商）、`org_supplier`（组织-供应商多对多）。
 - 加字段：`sku.org_id`、`inventory.org_id`、`inventory_log.org_id`、`purchase_order.org_id`、`warehouse_location.warehouse_id`、`sys_user.user_type`、`sys_user.supplier_id`。
 - 安全加固加字段（V1.3）：`outbound_order.org_id`、`inbound_receipt.org_id`、`loss_report.org_id`、`stocktake_order.org_id`、`purchase_order.creator_id`、`purchase_order.approver_id`。
-- 迁移脚本：`sql/multi-tenant-migration.sql`、`sql/supplier-multi-tenant.sql`、`sql/security-hardening.sql`。
+- 租户隔离补齐加字段（V1.4）：`warehouse_location.org_id`（库位，修复库位推荐跨组织越权）、`alert_record.org_id`（库存预警）。
+- 迁移脚本：`sql/multi-tenant-migration.sql`、`sql/supplier-multi-tenant.sql`、`sql/security-hardening.sql`、`sql/location-org-isolation.sql`、`sql/alert-org-isolation.sql`、`sql/backfill-received-inventory.sql`。
 
 ## 安全约束（改认证/权限相关代码前必读）
 
@@ -112,7 +113,7 @@ cd frontend/web-admin && npm install && npm run dev
 
 ## 目录与产物约定
 
-- `sql/`：数据库脚本（`schema.sql` 基础 26 表 + `multi-tenant-migration.sql` + `supplier-multi-tenant.sql` + `security-hardening.sql` + `test-data-10-cases.sql`）
+- `sql/`：数据库脚本（`schema.sql` 基础 26 表 + `multi-tenant-migration.sql` + `supplier-multi-tenant.sql` + `security-hardening.sql` + `location-org-isolation.sql` + `alert-org-isolation.sql` + `backfill-received-inventory.sql` + `test-data-10-cases.sql`）
 - `scripts/`：Linux/macOS 一键构建/启动脚本（`build.sh`、`start-backend.sh`）
 - 根目录 `start.bat` / `stop.bat`：Windows 一键启动/停止脚本（GBK 编码，改中文提示时注意别破坏编码）
 - `frontend/`：三端前端，各自独立 package.json

@@ -69,8 +69,8 @@ public class InboundService {
                 throw new BizException("收货单已完成入库");
             }
 
-            // ===== 智能库位分配（策略模式） =====
-            WarehouseLocation location = locationAllocator.recommend(null, skuId, qty);
+            // ===== 智能库位分配（策略模式，按组织隔离） =====
+            WarehouseLocation location = locationAllocator.recommend(null, skuId, qty, orgId);
             if (location == null) {
                 // TODO 所有库位满时：抛异常或走临时区（STAGING），骨架抛异常
                 throw new BizException("无可用库位，请联系仓库管理员");
@@ -154,7 +154,7 @@ public class InboundService {
                         .eq(WarehouseLocation::getLocationCode, locationCode));
             }
             if (location == null) {
-                location = locationAllocator.recommend(null, skuId, qty);
+                location = locationAllocator.recommend(null, skuId, qty, orgId);
             }
             if (location == null) {
                 throw new BizException("无可用库位，请联系仓库管理员");

@@ -60,6 +60,9 @@
         <el-form-item label="SKU 名称" prop="name">
           <el-input v-model="form.name" placeholder="请输入 SKU 名称" />
         </el-form-item>
+        <el-form-item label="SKU 编码">
+          <el-input v-model="form.skuCode" placeholder="留空则系统自动生成" />
+        </el-form-item>
         <el-form-item label="条码" prop="barcode">
           <el-input v-model="form.barcode" placeholder="请输入商品条码" />
         </el-form-item>
@@ -99,7 +102,7 @@ const query = reactive({ name: '', barcode: '', categoryId: null, page: 1, size:
 
 const dialogVisible = ref(false)
 const formRef = ref()
-const emptyForm = { id: null, name: '', barcode: '', categoryId: null, batchRequired: false, shelfLifeDays: 0, status: 1 }
+const emptyForm = { id: null, skuCode: '', name: '', barcode: '', categoryId: null, batchRequired: false, shelfLifeDays: 0, status: 1 }
 const form = reactive({ ...emptyForm })
 const rules = {
   name: [{ required: true, message: '请输入 SKU 名称', trigger: 'blur' }],

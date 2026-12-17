@@ -4,8 +4,10 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.minichain.common.BizException;
 import com.minichain.common.Result;
 import com.minichain.common.TenantContext;
+import com.minichain.inventory.entity.Inventory;
 import com.minichain.inventory.entity.Warehouse;
 import com.minichain.inventory.entity.WarehouseLocation;
+import com.minichain.inventory.mapper.InventoryMapper;
 import com.minichain.inventory.mapper.WarehouseLocationMapper;
 import com.minichain.inventory.mapper.WarehouseMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +35,7 @@ public class WarehouseController {
 
     private final WarehouseMapper warehouseMapper;
     private final WarehouseLocationMapper locationMapper;
+    private final InventoryMapper inventoryMapper;
 
     /**
      * 仓库列表（按当前用户 org 隔离；超管看全部）
@@ -116,7 +119,15 @@ public class WarehouseController {
      * 库位列表（按仓库）
      */
     @GetMapping("/{id}/locations")
-    public Result<List<WarehouseLocation>> locations(@PathVariable Long id) {
+    public Result<List<WarehouseLocation>> locations(@PathVariable Long id, HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        Warehouse exist = warehouseMapper.selectById(id);
+        if (exist == null) {
+            throw new BizException("仓库不存在");
+        }
+        if (orgId != null && !orgId.equals(exist.getOrgId())) {
+            throw new BizException("无权查看其他组织的仓库");
+        }
         return Result.ok(locationMapper.selectList(
                 Wrappers.<WarehouseLocation>lambdaQuery()
                         .eq(WarehouseLocation::getWarehouseId, id)
@@ -138,12 +149,78 @@ public class WarehouseController {
         if (orgId != null && !orgId.equals(exist.getOrgId())) {
             throw new BizException("无权操作其他组织的仓库");
         }
+        if (location.getLocationCode() == null || location.getLocationCode().isBlank()) {
+            throw new BizException("库位编码不能为空");
+        }
+        // 同一仓库下库位编码唯一
+        Long dup = locationMapper.selectCount(Wrappers.<WarehouseLocation>lambdaQuery()
+                .eq(WarehouseLocation::getWarehouseId, id)
+                .eq(WarehouseLocation::getLocationCode, location.getLocationCode()));
+        if (dup != null && dup > 0) {
+            throw new BizException("库位编码已存在: " + location.getLocationCode());
+        }
         location.setId(null);
         location.setWarehouseId(id);
+        location.setOrgId(exist.getOrgId());
         if (location.getStatus() == null) {
             location.setStatus(1);
         }
         locationMapper.insert(location);
         return Result.ok(location);
+    }
+
+    /**
+     * 删除库位（仅当库位下无库存记录）
+     */
+    @DeleteMapping("/locations/{locId}")
+    public Result<Void> deleteLocation(@PathVariable Long locId, HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        WarehouseLocation loc = locationMapper.selectById(locId);
+        if (loc == null) {
+            throw new BizException("库位不存在");
+        }
+        Warehouse wh = warehouseMapper.selectById(loc.getWarehouseId());
+        if (wh == null) {
+            throw new BizException("库位所属仓库不存在");
+        }
+        if (orgId != null && !orgId.equals(wh.getOrgId())) {
+            throw new BizException("无权操作其他组织的库位");
+        }
+        Long invCount = inventoryMapper.selectCount(Wrappers.<Inventory>lambdaQuery()
+                .eq(Inventory::getLocationId, locId));
+        if (invCount != null && invCount > 0) {
+            throw new BizException("库位下仍有库存，请先清空该库位");
+        }
+        locationMapper.deleteById(locId);
+        return Result.ok();
+    }
+
+    /**
+     * 停用 / 启用库位（status: 1-启用 0-停用）
+     */
+    @PutMapping("/locations/{locId}/status")
+    public Result<Void> toggleLocation(@PathVariable Long locId,
+                                       @RequestParam Integer status,
+                                       HttpServletRequest request) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw new BizException("状态参数非法，仅支持 0-停用 / 1-启用");
+        }
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        WarehouseLocation loc = locationMapper.selectById(locId);
+        if (loc == null) {
+            throw new BizException("库位不存在");
+        }
+        Warehouse wh = warehouseMapper.selectById(loc.getWarehouseId());
+        if (wh == null) {
+            throw new BizException("库位所属仓库不存在");
+        }
+        if (orgId != null && !orgId.equals(wh.getOrgId())) {
+            throw new BizException("无权操作其他组织的库位");
+        }
+        WarehouseLocation upd = new WarehouseLocation();
+        upd.setId(locId);
+        upd.setStatus(status);
+        locationMapper.updateById(upd);
+        return Result.ok();
     }
 }

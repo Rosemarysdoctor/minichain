@@ -3,8 +3,10 @@ package com.minichain.purchase.controller;
 import com.minichain.common.Result;
 import com.minichain.purchase.entity.InboundOrder;
 import com.minichain.purchase.entity.Supplier;
+import com.minichain.purchase.mapper.InboundOrderItemMapper;
 import com.minichain.purchase.mapper.InboundOrderMapper;
 import com.minichain.purchase.mapper.OrgSupplierMapper;
+import com.minichain.purchase.mapper.PurchaseOrderItemMapper;
 import com.minichain.purchase.mapper.PurchaseOrderMapper;
 import com.minichain.purchase.mapper.SupplierMapper;
 import io.jsonwebtoken.Jwts;
@@ -41,7 +43,9 @@ class SupplierControllerTest {
     }
 
     private PurchaseOrderMapper orderMapper;
+    private PurchaseOrderItemMapper orderItemMapper;
     private InboundOrderMapper inboundOrderMapper;
+    private InboundOrderItemMapper inboundItemMapper;
     private SupplierMapper supplierMapper;
     private OrgSupplierMapper orgSupplierMapper;
     private SupplierController controller;
@@ -49,10 +53,13 @@ class SupplierControllerTest {
     @BeforeEach
     void setUp() {
         orderMapper = mock(PurchaseOrderMapper.class);
+        orderItemMapper = mock(PurchaseOrderItemMapper.class);
         inboundOrderMapper = mock(InboundOrderMapper.class);
+        inboundItemMapper = mock(InboundOrderItemMapper.class);
         supplierMapper = mock(SupplierMapper.class);
         orgSupplierMapper = mock(OrgSupplierMapper.class);
-        controller = new SupplierController(orderMapper, inboundOrderMapper, supplierMapper, orgSupplierMapper);
+        controller = new SupplierController(orderMapper, orderItemMapper, inboundOrderMapper,
+                inboundItemMapper, supplierMapper, orgSupplierMapper);
     }
 
     /** 构造带 supplierId 的合法签名 token（与生产验签逻辑使用同一默认密钥） */
@@ -110,10 +117,43 @@ class SupplierControllerTest {
     }
 
     @Test
+    @DisplayName("入库申请：关联采购单时校验归属，purchaseOrderId 写入入库单")
+    void inboundApplyWithPurchaseOrder() {
+        com.minichain.purchase.entity.PurchaseOrder po = new com.minichain.purchase.entity.PurchaseOrder();
+        po.setId(100L);
+        po.setSupplierId(9L);
+        po.setStatus("ORDERED");
+        when(orderMapper.selectById(100L)).thenReturn(po);
+
+        Result<InboundOrder> r = controller.inboundApply(
+                Map.of("purchaseOrderId", 100L), supplierRequest(9L));
+
+        assertEquals(0, r.getCode());
+        assertEquals(100L, r.getData().getPurchaseOrderId().longValue());
+        verify(inboundOrderMapper).insert(any(InboundOrder.class));
+    }
+
+    @Test
+    @DisplayName("入库申请：关联他人采购单被拒绝（防越权）")
+    void inboundApplyWithOtherSupplierOrder() {
+        com.minichain.purchase.entity.PurchaseOrder po = new com.minichain.purchase.entity.PurchaseOrder();
+        po.setId(100L);
+        po.setSupplierId(999L); // 不是当前供应商 9
+        po.setStatus("ORDERED");
+        when(orderMapper.selectById(100L)).thenReturn(po);
+
+        assertThrows(com.minichain.common.BizException.class,
+                () -> controller.inboundApply(Map.of("purchaseOrderId", 100L), supplierRequest(9L)));
+        verify(inboundOrderMapper, never()).insert(any(InboundOrder.class));
+    }
+
+    @Test
     @DisplayName("对账单：无日期时 period 显示 起始 ~ 至今，汇总写入行与 summary")
     void statementPageWithoutDates() {
         when(orderMapper.statementSummaryBySupplier(anyString(), anyString(), any()))
                 .thenReturn(Map.<String, Object>of("orderCount", 3, "totalAmount", 1000, "settledAmount", 400));
+        // 3 单全部完成 -> 已结算
+        when(orderMapper.countCompletedBySupplier(anyString(), anyString(), any())).thenReturn(3L);
 
         Result<Map<String, Object>> r = controller.statementPage(null, null, supplierRequest(9L));
 
@@ -124,8 +164,8 @@ class SupplierControllerTest {
         Map<String, Object> row = ((List<Map<String, Object>>) data.get("list")).get(0);
         assertEquals("STMT--", row.get("statementNo"));
         assertEquals("起始 ~ 至今", row.get("period"));
-        assertEquals(3, row.get("orderCount"));
-        assertEquals(false, row.get("settled"));
+        assertEquals(3L, row.get("orderCount"));
+        assertEquals(true, row.get("settled"));
         @SuppressWarnings("unchecked")
         Map<String, Object> summary = (Map<String, Object>) data.get("summary");
         assertEquals(1000, summary.get("totalAmount"));
@@ -138,12 +178,15 @@ class SupplierControllerTest {
     void statementPageWithDates() {
         when(orderMapper.statementSummaryBySupplier(anyString(), anyString(), any()))
                 .thenReturn(Map.<String, Object>of("orderCount", 1, "totalAmount", 88, "settledAmount", 0));
+        // 1 单但未完成 -> 待结算
+        when(orderMapper.countCompletedBySupplier(anyString(), anyString(), any())).thenReturn(0L);
 
         Result<Map<String, Object>> r = controller.statementPage("2026-01-01", "2026-01-31", supplierRequest(9L));
         @SuppressWarnings("unchecked")
         Map<String, Object> row = ((List<Map<String, Object>>) r.getData().get("list")).get(0);
         assertEquals("STMT-20260101-20260131", row.get("statementNo"));
         assertEquals("2026-01-01 ~ 2026-01-31", row.get("period"));
+        assertEquals(false, row.get("settled"));
         verify(orderMapper).statementSummaryBySupplier(eq("2026-01-01"), eq("2026-01-31"), eq(9L));
     }
 }

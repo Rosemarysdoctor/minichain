@@ -111,7 +111,7 @@ class OutboundServiceTest {
         assertEquals(5, b.getLockedQty()); // 锁定增加
         assertNotNull(it.getAllocDetail()); // FEFO 分配明细落库
         assertEquals("B1", it.getBatchNo());
-        verify(inboundService).writeLog(eq(10L), eq("B1"), any(), eq("LOCK"), eq(5), anyString(), anyString());
+        verify(inboundService).writeLog(eq(10L), eq("B1"), any(), eq("LOCK"), eq(5), anyString(), anyString(), eq(1L));
         // 全部拣完 -> WAIT_REVIEW
         verify(orderMapper).updateById(argThat((OutboundOrder o) -> "WAIT_REVIEW".equals(o.getStatus())));
         verify(lockUtil).unlock("outbound:sku:10", "tok");

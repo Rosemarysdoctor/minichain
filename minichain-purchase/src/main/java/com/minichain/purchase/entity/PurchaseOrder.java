@@ -10,6 +10,8 @@ import lombok.Data;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 采购单
@@ -50,4 +52,8 @@ public class PurchaseOrder implements Serializable {
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
     private LocalDateTime updateTime;
+
+    /** 采购单明细（非表字段，查询时手动填充，供供应商入库申请自动带出） */
+    @TableField(exist = false)
+    private List<Map<String, Object>> items;
 }

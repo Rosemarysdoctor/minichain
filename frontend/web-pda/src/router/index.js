@@ -16,7 +16,7 @@ const router = createRouter({
 
 // 路由守卫：无 token 重定向 /login
 router.beforeEach((to) => {
-  const token = localStorage.getItem('token')
+  const token = sessionStorage.getItem('token')
   if (to.path !== '/login' && !token) {
     return '/login'
   }

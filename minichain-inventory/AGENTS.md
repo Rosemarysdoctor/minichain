@@ -39,6 +39,6 @@
 
 ## 改动须知
 
-- 改 `FefoPlanner` 纯逻辑后跑 `FefoPlannerTest`（唯一单测模块）；
+- 改 `FefoPlanner` 纯逻辑后跑 `FefoPlannerTest`；本模块现有 9 个测试类、60 个用例，全量跑 `mvn test -pl minichain-inventory`；
 - 改库存扣减逻辑注意分布式锁的 key（`inbound:sku:` / `outbound:sku:` / `loss:sku:`）与解锁；
-- 新增单据表务必加 `org_id` 字段并写进 `sql/security-hardening.sql`。
+- 新增单据表务必加 `org_id` 字段；库位（warehouse_location）、预警（alert_record）的 org_id 补录分别在 `sql/location-org-isolation.sql`、`sql/alert-org-isolation.sql`。

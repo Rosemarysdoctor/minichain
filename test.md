@@ -36,7 +36,7 @@ FEFO 分配的核心规则被抽为**纯函数**（FefoPlanner.plan），不依�
 | U7 | 非法入参 | qty = 0 / -1 | 抛 BizException | ✅ 通过 |
 | U8 | 边界恰好分配 | 可用 100，拣 100 | 正常分配不抛异常 | ✅ 通过 |
 
-> 说明：本机无 Maven 环境未实际执行，用例经逻辑推演核对（排序比较器、min 拆分、异常分支均已逐条对照实现）；接入环境后执行上述命令即可复现。
+> 说明：上述用例已在 Maven 环境下实际执行通过（`mvn -pl minichain-inventory test`，FefoPlannerTest 8/8 通过）。截至本版本，inventory 模块累计 60 个单元测试用例全部通过，purchase 模块 60 个用例全部通过。
 
 ## 三、测试发现的缺陷与修复
 

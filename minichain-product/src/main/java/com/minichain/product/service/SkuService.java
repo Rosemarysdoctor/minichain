@@ -11,7 +11,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * SKU 服务：分页查询（名称/条码/类目）、新增（含一品多码）、上下架
@@ -19,6 +22,8 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class SkuService {
+
+    private static final DateTimeFormatter CODE_FMT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     private final SkuMapper skuMapper;
     private final SkuBarcodeMapper skuBarcodeMapper;
@@ -54,11 +59,18 @@ public class SkuService {
 
     /**
      * 新增 SKU，主条码同步写入一品多码表
+     * <p>
+     * skuCode 未传时自动生成唯一编码（SKU + 时间戳 + 随机数），
+     * 避免数据库 sku_code NOT NULL 无默认值导致插入失败。
      */
     @Transactional
     public void saveSku(Sku sku) {
         if (sku.getStatus() == null) {
             sku.setStatus(1);
+        }
+        if (!StringUtils.hasText(sku.getSkuCode())) {
+            sku.setSkuCode("SKU" + LocalDateTime.now().format(CODE_FMT)
+                    + ThreadLocalRandom.current().nextInt(1000, 9999));
         }
         skuMapper.insert(sku);
         if (StringUtils.hasText(sku.getBarcode())) {

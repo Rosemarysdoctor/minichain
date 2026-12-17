@@ -16,6 +16,12 @@
         <el-menu-item index="/purchase">
           <el-icon><ShoppingCart /></el-icon><span>采购单管理</span>
         </el-menu-item>
+        <el-menu-item index="/inbound-receipt">
+          <el-icon><Van /></el-icon><span>待收货</span>
+        </el-menu-item>
+        <el-menu-item index="/outbound">
+          <el-icon><Sell /></el-icon><span>出库单管理</span>
+        </el-menu-item>
         <el-menu-item index="/supplier">
           <el-icon><Van /></el-icon><span>供应商管理</span>
         </el-menu-item>
@@ -59,15 +65,15 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 const userInfo = computed(() => {
   try {
-    return JSON.parse(localStorage.getItem('userInfo') || 'null')
+    return JSON.parse(sessionStorage.getItem('userInfo') || 'null')
   } catch {
     return null
   }
 })
 
 function handleLogout() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('userInfo')
+  sessionStorage.removeItem('token')
+  sessionStorage.removeItem('userInfo')
   router.push('/login')
 }
 </script>

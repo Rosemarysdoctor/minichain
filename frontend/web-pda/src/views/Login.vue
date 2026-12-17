@@ -49,8 +49,8 @@ async function handleLogin() {
     // POST /api/user/login
     const res = await request.post('/user/login', form)
     const data = res.data || {}
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('userInfo', JSON.stringify(data.userInfo || { username: form.username }))
+    sessionStorage.setItem('token', data.token)
+    sessionStorage.setItem('userInfo', JSON.stringify(data.userInfo || { username: form.username }))
     showToast.success('登录成功')
     router.push('/')
   } finally {

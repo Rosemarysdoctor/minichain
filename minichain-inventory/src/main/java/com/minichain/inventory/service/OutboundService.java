@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -143,13 +144,13 @@ public class OutboundService {
         // 锁定各批次库存并写流水
         for (Allocation a : allocations) {
             Inventory batch = batches.stream()
-                    .filter(b -> b.getBatchNo().equals(a.getBatchNo()))
+                    .filter(b -> Objects.equals(b.getBatchNo(), a.getBatchNo()))
                     .findFirst().orElseThrow();
             batch.setLockedQty(batch.getLockedQty() + a.getQty());
             inventoryMapper.updateById(batch);
 
             inboundService.writeLog(item.getSkuId(), a.getBatchNo(), a.getLocationId(),
-                    "LOCK", a.getQty(), item.getId().toString(), "拣货锁定");
+                    "LOCK", a.getQty(), item.getId().toString(), "拣货锁定", orgId);
         }
 
         // 记录完整分配明细（跨批次时发货逐批次扣减）
@@ -194,7 +195,8 @@ public class OutboundService {
                 for (Allocation a : allocations) {
                     Inventory inv = inventoryMapper.selectOne(Wrappers.<Inventory>lambdaQuery()
                             .eq(Inventory::getSkuId, item.getSkuId())
-                            .eq(Inventory::getBatchNo, a.getBatchNo())
+                            .eq(a.getBatchNo() != null, Inventory::getBatchNo, a.getBatchNo())
+                            .isNull(a.getBatchNo() == null, Inventory::getBatchNo)
                             .eq(orgId != null, Inventory::getOrgId, orgId)
                             .eq(a.getLocationId() != null, Inventory::getLocationId, a.getLocationId()));
                     if (inv == null || inv.getQty() < a.getQty()) {

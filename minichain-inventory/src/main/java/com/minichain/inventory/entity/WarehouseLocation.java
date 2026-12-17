@@ -23,6 +23,9 @@ public class WarehouseLocation implements Serializable {
     /** 所属仓库 ID */
     private Long warehouseId;
 
+    /** 所属组织 ID（多租户隔离） */
+    private Long orgId;
+
     /** 库位编码，唯一 */
     private String locationCode;
 

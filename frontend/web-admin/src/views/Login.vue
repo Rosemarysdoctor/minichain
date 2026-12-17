@@ -84,8 +84,8 @@ async function handleLogin() {
     // POST /api/user/login -> 微服务 /login
     const res = await request.post('/user/login', form)
     const data = res.data || {}
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('userInfo', JSON.stringify({
+    sessionStorage.setItem('token', data.token)
+    sessionStorage.setItem('userInfo', JSON.stringify({
       userId: data.userId,
       username: data.username,
       nickname: data.nickname,
@@ -107,8 +107,8 @@ async function handleRegister() {
     // POST /api/user/register -> 微服务 /register
     const res = await request.post('/user/register', regForm)
     const data = res.data || {}
-    localStorage.setItem('token', data.token)
-    localStorage.setItem('userInfo', JSON.stringify({
+    sessionStorage.setItem('token', data.token)
+    sessionStorage.setItem('userInfo', JSON.stringify({
       userId: data.userId,
       username: data.username,
       orgId: data.orgId,

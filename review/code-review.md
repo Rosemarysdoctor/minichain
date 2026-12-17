@@ -52,7 +52,7 @@
 - 三端（web-admin 5173 / web-supplier 5174 / web-pda 5175）独立工程，**不共用组件**（各自诉求不同）。
 - 组件库：admin/supplier 用 Element Plus，pda 用 Vant 4；不混用、不引入多余 UI 库。
 - 请求统一走封装的 axios 实例 + `/api/{service}` 前缀（vite 代理 rewrite 去前缀直连微服务，不走网关）。
-- token 存 `localStorage` 并在请求拦截器注入 `Authorization`；退出登录清理。
+- token 存 `sessionStorage`（支持多标签页多账号）并在请求拦截器注入 `Authorization`；退出登录清理。
 - 不写 TypeScript，统一 JavaScript；命名、目录结构遵循各自模块 AGENTS.md。
 
 ---

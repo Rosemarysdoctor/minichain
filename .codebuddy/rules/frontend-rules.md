@@ -14,7 +14,7 @@ globs: "frontend/**/*.js,frontend/**/*.vue"
 
 ## 关键约束
 1. 请求统一走各端 `src/utils/request.js`（baseURL `/api`，自动带 token），禁止裸 `import axios`。
-2. token 存 localStorage，拦截器自动加 `Authorization: Bearer`，401 跳登录。
+2. token 存 sessionStorage（支持多标签页多账号），拦截器自动加 `Authorization: Bearer`，401 跳登录。
 3. 开发环境 Vite 代理直连微服务（不走 8080 网关），rewrite 去掉 `/api/{service}` 前缀——改请求路径务必与后端 `@RequestMapping` 对齐。
 4. 新增页面需在 `router/index.js` 注册路由。
 5. 供应商端数据按 `supplierId` 隔离（后端从 token 取），前端不越权访问老板侧接口。

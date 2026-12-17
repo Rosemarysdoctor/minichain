@@ -29,4 +29,20 @@ public interface PurchaseOrderMapper extends BaseMapper<PurchaseOrder> {
     Map<String, Object> statementSummaryBySupplier(@Param("beginDate") String beginDate,
                                                    @Param("endDate") String endDate,
                                                    @Param("supplierId") Long supplierId);
+
+    /**
+     * 供应商名下「已完成（已结算）」的采购单数量，用于判定对账单是否已结算
+     */
+    @Select("<script>" +
+            "SELECT COUNT(*) FROM purchase_order " +
+            "<where>" +
+            "status = 'COMPLETED' " +
+            "<if test='supplierId != null'> AND supplier_id = #{supplierId}</if>" +
+            "<if test='beginDate != null and beginDate != \"\"'> AND DATE(create_time) &gt;= #{beginDate}</if>" +
+            "<if test='endDate != null and endDate != \"\"'> AND DATE(create_time) &lt;= #{endDate}</if>" +
+            "</where>" +
+            "</script>")
+    long countCompletedBySupplier(@Param("beginDate") String beginDate,
+                                  @Param("endDate") String endDate,
+                                  @Param("supplierId") Long supplierId);
 }

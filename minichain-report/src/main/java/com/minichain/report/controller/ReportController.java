@@ -28,37 +28,44 @@ public class ReportController {
      * 库存周转率（简化：当日出库数量 / 当前库存总量），按天聚合
      */
     @GetMapping("/turnover")
-    public Result<List<Map<String, Object>>> turnover(@RequestParam(defaultValue = "30") int days) {
-        return Result.ok(reportMapper.turnover(days));
+    public Result<List<Map<String, Object>>> turnover(@RequestParam(defaultValue = "30") int days,
+                                                      HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        return Result.ok(reportMapper.turnover(days, orgId));
     }
 
     /**
      * 近 N 天入库趋势
      */
     @GetMapping("/inbound-trend")
-    public Result<List<Map<String, Object>>> inboundTrend(@RequestParam(defaultValue = "30") int days) {
-        return Result.ok(reportMapper.inboundTrend(days));
+    public Result<List<Map<String, Object>>> inboundTrend(@RequestParam(defaultValue = "30") int days,
+                                                          HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        return Result.ok(reportMapper.inboundTrend(days, orgId));
     }
 
     /**
      * 近 N 天出库趋势
      */
     @GetMapping("/outbound-trend")
-    public Result<List<Map<String, Object>>> outboundTrend(@RequestParam(defaultValue = "30") int days) {
-        return Result.ok(reportMapper.outboundTrend(days));
+    public Result<List<Map<String, Object>>> outboundTrend(@RequestParam(defaultValue = "30") int days,
+                                                           HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
+        return Result.ok(reportMapper.outboundTrend(days, orgId));
     }
 
     /**
-     * 大屏汇总：SKU 总数、库存总量、预警数、今日出入库量
+     * 大屏汇总：SKU 总数、库存总量、预警数、今日出入库量（按当前组织隔离）
      */
     @GetMapping("/dashboard")
-    public Result<Map<String, Object>> dashboard() {
+    public Result<Map<String, Object>> dashboard(HttpServletRequest request) {
+        Long orgId = TenantContext.getOrgId(request.getHeader("Authorization"));
         Map<String, Object> data = new HashMap<>();
-        data.put("skuTotal", reportMapper.countSku());
-        data.put("stockTotal", reportMapper.sumStockQty());
-        data.put("alertCount", reportMapper.countAlerts());
-        data.put("todayInbound", reportMapper.sumTodayInbound());
-        data.put("todayOutbound", reportMapper.sumTodayOutbound());
+        data.put("skuTotal", reportMapper.countSku(orgId));
+        data.put("stockTotal", reportMapper.sumStockQty(orgId));
+        data.put("alertCount", reportMapper.countAlerts(orgId));
+        data.put("todayInbound", reportMapper.sumTodayInbound(orgId));
+        data.put("todayOutbound", reportMapper.sumTodayOutbound(orgId));
         return Result.ok(data);
     }
 

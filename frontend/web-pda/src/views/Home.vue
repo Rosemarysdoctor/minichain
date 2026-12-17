@@ -27,7 +27,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 const userInfo = computed(() => {
   try {
-    return JSON.parse(localStorage.getItem('userInfo') || 'null')
+    return JSON.parse(sessionStorage.getItem('userInfo') || 'null')
   } catch {
     return null
   }
@@ -41,8 +41,8 @@ const menus = [
 ]
 
 function handleLogout() {
-  localStorage.removeItem('token')
-  localStorage.removeItem('userInfo')
+  sessionStorage.removeItem('token')
+  sessionStorage.removeItem('userInfo')
   router.push('/login')
 }
 </script>

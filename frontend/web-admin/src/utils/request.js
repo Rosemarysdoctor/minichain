@@ -7,9 +7,9 @@ const request = axios.create({
   timeout: 15000
 })
 
-// 请求拦截器：从 localStorage 取 token 放入 Authorization
+// 请求拦截器：从 sessionStorage 取 token 放入 Authorization
 request.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+  const token = sessionStorage.getItem('token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -23,8 +23,8 @@ request.interceptors.response.use(
     if (res.code !== 0) {
       ElMessage.error(res.message || '请求失败')
       if (res.code === 401) {
-        localStorage.removeItem('token')
-        localStorage.removeItem('userInfo')
+        sessionStorage.removeItem('token')
+        sessionStorage.removeItem('userInfo')
         window.location.href = '/login'
       }
       return Promise.reject(new Error(res.message || '请求失败'))
